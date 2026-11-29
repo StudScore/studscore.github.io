@@ -67,7 +67,31 @@ const rec=(kind,id)=>(kind==='set'?EDITS.sets:EDITS.figs)[id]||null;
 function curQty(kind,id){if(kind==='set')return (typeof owned!=='undefined'&&owned&&owned[id])||0;const f=exFigs()[id];return (f&&f.qty)||0;}
 function curCond(kind,id){const r=rec(kind,id);return (r&&r.cond)||fileCond(kind,id)||null;}
 function status(kind,id){const r=rec(kind,id);if(!r)return null;const fq=fileQty(kind,id);
-  if(r.q<=0)return fq?'removed':null;if(!fq)return 'added';return 'edited';}
+  if(r.q<=0)return fq?'removed':null;if(!fq)return 'added';if(r.q!==fq)return 'edited';if(r.autoCond)return null;return 'edited';}
+
+// Added/Edited stamps: hide after 24 hours. No timestamp (older records) never show a stale stamp.
+const STAMP_MS=24*60*60*1000,STAMP_FADE=6*60*60*1000;
+function stampAge(kind,id){const r=rec(kind,id);if(!r||r.t==null||r.t==='')return null;const t=+r.t;return t?Date.now()-t:null;}
+function freshStatus(kind,id){const s=status(kind,id);if(s!=='added'&&s!=='edited')return s;const age=stampAge(kind,id);if(age==null||age>=STAMP_MS)return null;return s;}
+function stampFade(kind,id){const age=stampAge(kind,id);if(age==null||age>=STAMP_MS)return 0;if(age<=STAMP_MS-STAMP_FADE)return 1;return Math.max(0,1-(age-(STAMP_MS-STAMP_FADE))/STAMP_FADE);}
+let fadeTimer=0;
+function scheduleStampRefresh(){clearTimeout(fadeTimer);let soon=Infinity;
+  for(const kind of ['set','fig']){const M=kind==='set'?EDITS.sets:EDITS.figs;for(const id in M){const t=M[id]&&+M[id].t;if(!t)continue;const left=STAMP_MS-(Date.now()-t);if(left>0&&left<soon)soon=left;}}
+  if(soon<Infinity)fadeTimer=setTimeout(()=>{try{decorate();}catch(e){}},Math.min(Math.max(soon+50,250),30*60*1000));}
+
+// Used complete / incomplete: one shared slot. Auto-applies only to Used items; never changes Sealed or New.
+const isUsedCond=c=>!c||/^used\b/i.test(String(c).trim());
+const isSealedOrNew=c=>/^(sealed|new)\b/i.test(String(c||'').trim());
+function usedSlotCond(cond){const c=String(cond||'');if(/incomplete/i.test(c))return 'Used, incomplete';return 'Used, complete';}
+function usedCondFromParts(kind,id){const P=PARTS();if(!P)return null;try{if(!P.started||!P.started(kind,id,curCond(kind,id)))return null;return P.isComplete(kind,id)?'Used, complete':'Used, incomplete';}catch(e){return null;}}
+const COND_PIN={};
+function pinCond(kind,id,on){const k=kind+':'+id;if(on)COND_PIN[k]=1;else delete COND_PIN[k];}
+function syncUsedCond(kind,id){if(isDemo())return false;if(COND_PIN[kind+':'+id])return false;const cur=curCond(kind,id)||DEF[kind];if(isSealedOrNew(cur))return false;const next=usedCondFromParts(kind,id);if(!next||next===cur)return false;setEdit(kind,id,curQty(kind,id),next,{auto:1});
+  document.querySelectorAll('.ce-edit .ce-conds button[data-slot="used"]').forEach(b=>{b.dataset.c=next;const hint=/incomplete/i.test(next)?'missing pieces':'';b.innerHTML=H(next)+(hint?`<small>${H(hint)}</small>`:'');});return true;}
+function condButtonsHTML(kind,cond,withHints){
+  const used=usedSlotCond(cond),usedOn=isUsedCond(cond);
+  const items=kind==='set'?[{c:'Sealed',hint:withHints?'new, unopened':''},{c:'New',hint:withHints?'new, opened or built':''},{c:used,hint:withHints?(/incomplete/i.test(used)?'missing pieces':''):'',slot:'used'}]:[{c:'New',hint:''},{c:used,hint:'',slot:'used'}];
+  return items.map(it=>{const pressed=it.slot==='used'?usedOn:it.c===cond;const hint=it.hint?`<small>${H(it.hint)}</small>`:'';return `<button type="button" data-c="${H(it.c)}" data-slot="${it.slot||'fixed'}" aria-pressed="${pressed}">${H(it.c)}${hint}</button>`;}).join('');}
 
 // absorb records the new file already matches
 function absorb(){let n=0;for(const kind of ['set','fig']){const M=kind==='set'?EDITS.sets:EDITS.figs;
@@ -304,12 +328,14 @@ if(typeof renderFigs==='function'){const _rf=renderFigs;renderFigs=function(){co
 // ---------- edits API ----------
 function setEdit(kind,id,q,cond,info){
   q=Math.max(0,Math.min(999,q|0));const M=kind==='set'?EDITS.sets:EDITS.figs;
-  const r=Object.assign({},M[id]||{},{q,t:Date.now()});if(cond)r.cond=cond;
+  const auto=!!(info&&info.auto);
+  const r=Object.assign({},M[id]||{},{q});if(cond)r.cond=cond;
+  if(auto)r.autoCond=1;else{r.t=Date.now();if(cond)delete r.autoCond;}
   if(kind==='fig'&&info){if(info.name)r.name=info.name;if(info.theme)r.theme=info.theme;}
   M[id]=r;
   if(r.q===fileQty(kind,id)&&(!r.cond||r.cond===fileCond(kind,id)))delete M[id];
   if(!r.q&&!fileQty(kind,id))delete M[id];
-  saveEdits();mergeMeta();refresh();
+  saveEdits();mergeMeta();if(!auto)refresh();
 }
 function undoEdit(kind,id){delete (kind==='set'?EDITS.sets:EDITS.figs)[id];saveEdits();mergeMeta();refresh();}
 function clearAll(){EDITS=norm(null);saveEdits();const fm=fileMeta();if(fm)sv(LS.meta,fm);try{if(window.StudCollection&&StudCollection.reloadMeta)StudCollection.reloadMeta();}catch(e){}refresh();}
@@ -377,6 +403,9 @@ const css=document.createElement('style');css.setAttribute('data-ss','colledit')
 .ce-badge.ms{background:#C91A09;color:#F2F3F2}
 .ce-badge.ok{background:#4B9F4A;color:#F2F3F2;display:inline-flex;align-items:center;gap:3px;padding-left:3px}.ce-badge.ok .pl-stic{width:14px;height:13px}
 .ce-badge.ce-tr{left:auto;right:8px}
+.ce-badge.nf{background:#0A3463;color:#F2CD37;display:inline-flex;align-items:center;gap:3px;padding-left:3px}.ce-badge.nf .ce-nfic{width:11px;height:13px;flex:0 0 auto}
+.setcard .imgtile,.figcard .imgtile,.modal .imgtile.mtile{position:relative}
+.ce-sealed{position:absolute;top:0;left:0;right:0;z-index:3;background:repeating-linear-gradient(-45deg,#F2CD37 0 8px,#FFE08A 8px 16px);color:#05131D;font-size:10px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;text-align:center;padding:3px 6px;border-bottom:2px solid #05131D;box-shadow:inset 0 2px 0 rgba(255,255,255,.35);pointer-events:none}
 .ce-own-line{margin-top:8px;font-size:14px}
 .ce-from{margin-top:4px;font-size:13px;line-height:1.5}
 .ce-link{background:none;border:0;padding:0;margin:0;color:#F2CD37;font-weight:700;text-decoration:underline;font-size:13px;cursor:pointer}
@@ -487,13 +516,29 @@ function paintBars(){
 }
 function decorate(){
   if(isDemo())return;
-  document.querySelectorAll('#mysets .setcard[data-num]').forEach(c=>mark(c,status('set',c.dataset.num),hasMiss('set',c.dataset.num)?missSummary('set',c.dataset.num):'',isDone('set',c.dataset.num)));
-  document.querySelectorAll('#myfigs .figcard').forEach(c=>{const id=c.getAttribute('data-id')||((c.querySelector('img.setimg')||{}).alt);if(id)mark(c,status('fig',id),hasMiss('fig',id)?missSummary('fig',id):'');});
+  document.querySelectorAll('#mysets .setcard[data-num]').forEach(c=>{const id=c.dataset.num;mark(c,freshStatus('set',id),hasMiss('set',id)?missSummary('set',id):'',isDone('set',id),{kind:'set',id,noFigs:isNoFigs('set',id),sealed:isSealedItem('set',id),fade:stampFade('set',id)});});
+  document.querySelectorAll('#myfigs .figcard').forEach(c=>{const id=c.getAttribute('data-id')||((c.querySelector('img.setimg')||{}).alt);if(id)mark(c,freshStatus('fig',id),hasMiss('fig',id)?missSummary('fig',id):'',isDone('fig',id),{kind:'fig',id,sealed:isSealedItem('fig',id),fade:stampFade('fig',id)});});
+  scheduleStampRefresh();
 }
-function mark(card,s,miss,done){card.querySelectorAll(':scope > .ce-badge').forEach(x=>x.remove());card.classList.toggle('ce-flag',!!(s||miss||done));
-  if(done&&!miss)card.insertAdjacentHTML('afterbegin',`<span class="ce-badge ok ce-tr" title="Complete: every part and minifig checked">${STAMP_IC()}Complete</span>`);
-  if(miss)card.insertAdjacentHTML('afterbegin',`<span class="ce-badge ms ce-tr" title="Missing: ${H(miss)}">Missing</span>`);
-  if(s==='added'||s==='edited')card.insertAdjacentHTML('afterbegin',`<span class="ce-badge${s==='edited'?' ed':''}" title="${s==='added'?'Added in StudScore':'Edited in StudScore'}">${s==='added'?'Added':'Edited'}</span>`);}
+const ICON_NOFIGS='<svg class="ce-nfic" viewBox="0 0 16 18" aria-hidden="true"><rect x="5.2" y="0.5" width="5.6" height="2.3" rx="0.6" fill="#F2CD37"/><rect x="3.3" y="2.6" width="9.4" height="7" rx="2.1" fill="#F2CD37"/><circle cx="6.3" cy="5.8" r="0.75" fill="#0A3463"/><circle cx="9.7" cy="5.8" r="0.75" fill="#0A3463"/><path d="M2.4 16.8l1.3-6.2h8.6l1.3 6.2z" fill="#C91A09"/><path d="M2 3.2l12 12.2" fill="none" stroke="#C91A09" stroke-width="2.1" stroke-linecap="round"/></svg>';
+function mark(card,s,miss,done,opts){opts=opts||{};const kind=opts.kind||'set',noFigs=!!opts.noFigs,sealed=!!opts.sealed,fade=opts.fade;
+  card.querySelectorAll(':scope > .ce-badge').forEach(x=>x.remove());
+  const tile=card.querySelector(':scope > .imgtile');
+  (tile||card).querySelectorAll(':scope > .ce-sealed').forEach(x=>x.remove());
+  card.classList.toggle('ce-flag',!!(s||miss||done||noFigs||sealed));
+  if(done&&!miss&&!noFigs)card.insertAdjacentHTML('afterbegin',`<span class="ce-badge ok ce-tr" title="Complete: every part${kind==='set'?' and minifig':''} checked">${STAMP_IC()}Complete</span>`);
+  if(noFigs)card.insertAdjacentHTML('afterbegin',`<span class="ce-badge nf ce-tr" title="No figs: every part is checked, minifigs are not">${ICON_NOFIGS}No figs</span>`);
+  else if(miss){const lab=kind==='fig'?'Incomplete':'Missing';card.insertAdjacentHTML('afterbegin',`<span class="ce-badge ms ce-tr" title="${lab}: ${H(miss)}">${lab}</span>`);}
+  if(s==='added'||s==='edited'){const op=fade==null||fade===1?'':` style="opacity:${Math.max(0.25,fade)}"`;card.insertAdjacentHTML('afterbegin',`<span class="ce-badge${s==='edited'?' ed':''}"${op} title="${s==='added'?'Added in StudScore':'Edited in StudScore'}">${s==='added'?'Added':'Edited'}</span>`);}
+  if(sealed)paintSealedBanner(card,kind,opts.id);}
+function isNoFigs(kind,id){if(kind!=='set'||isDemo())return false;const P=PARTS();try{return !!(P&&P.isPartsCompleteExceptFigs&&P.isPartsCompleteExceptFigs(kind,id));}catch(e){return false;}}
+function isSealedItem(kind,id){if(kind==='set')return /^sealed$/i.test(String(curCond(kind,id)||'').trim());
+  try{const fi=figInfo(id);return (fi.from||[]).some(x=>/^sealed$/i.test(String(curCond('set',x.k)||'').trim()));}catch(e){return false;}}
+function paintSealedBanner(root,kind,id){if(!root)return;const tile=root.querySelector&&root.querySelector('.imgtile');const host=tile||root;
+  host.querySelectorAll(':scope > .ce-sealed').forEach(x=>x.remove());
+  if(!isSealedItem(kind,id))return;
+  const tip=kind==='fig'?'From a sealed set':'Sealed set';
+  host.insertAdjacentHTML('beforeend',`<span class="ce-sealed" title="${tip}">Sealed</span>`);}
 
 document.addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('[data-ce]');if(!b)return;
@@ -555,7 +600,7 @@ function openAdd(kind){
     const sub=isSet?`${H(sn(cid))} · ${SETS[cid][1]} · ${(+SETS[cid][3]).toLocaleString()} pcs · ${H(typeof setTheme==='function'?setTheme(cid):'')}`:`${H(bl?bl+' · ':'')}${H(cid)}${figYear(cid)?' · first in '+figYear(cid):''}`;
     res.hidden=true;pick.hidden=false;
     const paint=()=>{pick.innerHTML=`<div class="ce-big"><img alt="" src="${isSet?setImg(cid):fImg(bl||cid)}" onerror="this.style.visibility='hidden'"><div><b style="font-size:16px">${H(name)}</b><div class="muted small">${sub}</div>${tot?`<div class="small" style="margin-top:4px">You own ×${tot} now${isSet?'':`: ${tot-have} from sets, ${have} loose`}</div>`:''}</div></div>
-<div class="ce-lbl">Condition</div><div class="ce-conds">${(isSet?SET_CONDS:FIG_CONDS).map(c=>`<button type="button" data-c="${H(c)}" aria-pressed="${c===cond}">${H(c)}${isSet&&SET_COND_HINT[c]?`<small>${H(SET_COND_HINT[c])}</small>`:''}</button>`).join('')}</div>
+<div class="ce-lbl">Condition</div><div class="ce-conds">${condButtonsHTML(kind,cond,true)}</div>
 <div class="ce-lbl">How many to add${isSet?'':' (loose)'}</div><div class="ce-step"><button type="button" data-s="-1" aria-label="One less">−</button><output>${qty}</output><button type="button" data-s="1" aria-label="One more">+</button></div>
 ${tot?`<div class="muted small" style="margin-top:6px">You'll own ×${tot+qty} after adding${isSet?'':' (adds loose copies)'}.</div>`:''}
 <div class="ce-go"><button type="button" class="ce-add" data-go="1">${isSet?ICON_BRICK:ICON_FIG}Add to my ${isSet?'sets':'minifigs'}</button><button type="button" class="ce-ghost" data-back="1">Back to results</button></div>`;
@@ -621,9 +666,9 @@ const figTotal=id=>figInfo(id).total;
 function missRec(kind,id){return (kind==='set'?MISS.sets:MISS.figs)[id]||null;}
 const PARTS=()=>window.StudParts||null;
 // COMPLETE: every part and minifig ticked in a checklist started by hand (parts.js isComplete; sticker sheets are extras)
-function isDone(kind,id){if(kind!=='set'||isDemo())return false;const P=PARTS();try{return !!(P&&P.isComplete&&P.isComplete(kind,id))&&!hasMiss(kind,id);}catch(e){return false;}}
+function isDone(kind,id){if(isDemo())return false;const P=PARTS();try{return !!(P&&P.isComplete&&P.isComplete(kind,id))&&!hasMiss(kind,id);}catch(e){return false;}}
 const STAMP_IC=()=>(PARTS()&&PARTS().STAMP)||'';
-function sumBadge(kind,id){if(hasMiss(kind,id))return ` <span class="ce-badge ms">${H(missSummary(kind,id))}</span>`;if(isDone(kind,id))return ` <span class="ce-badge ok">${STAMP_IC()}Complete</span>`;return '';}
+function sumBadge(kind,id){if(isNoFigs(kind,id))return ` <span class="ce-badge nf">${ICON_NOFIGS}No figs</span>`;if(hasMiss(kind,id))return ` <span class="ce-badge ms">${H(missSummary(kind,id))}</span>`;if(isDone(kind,id))return ` <span class="ce-badge ok">${STAMP_IC()}Complete</span>`;return '';}
 function partsMiss(kind,id){const P=PARTS();if(!P)return '';try{return P.missingText(kind,id);}catch(e){return '';}}
 function hasMiss(kind,id){if(partsMiss(kind,id))return true;const m=missRec(kind,id);if(!m)return false;return (m.n>0)||!!(m.note&&m.note.trim());}
 function setMiss(kind,id,m){const M=kind==='set'?MISS.sets:MISS.figs;
@@ -698,7 +743,7 @@ function setSaveOv(state,box){
 function stepHTML(v){return `<div class="ce-step"><button type="button" data-s="-1" aria-label="One less">−</button><output>${v}</output><button type="button" data-s="1" aria-label="One more">+</button></div>`;}
 function paintEditor(box,info,msg,keep){
   if(ovState!=='saved'||ovBox!==box)setSaveOv('off');
-  const {kind,id}=info,isSet=kind==='set',st=status(kind,id),fq=fileQty(kind,id),r=rec(kind,id);
+  const {kind,id}=info,isSet=kind==='set',st=freshStatus(kind,id),fq=fileQty(kind,id),r=rec(kind,id),stOp=stampFade(kind,id);
   const fi=isSet?null:figInfo(id),loose=isSet?0:fi.loose,ins=isSet?0:fi.ins;
   const now=isSet?curQty('set',id):fi.total;
   const k=keep||{};
@@ -715,19 +760,20 @@ function paintEditor(box,info,msg,keep){
 <div class="ce-lbl">${isSet&&typeof SETFIGS!=='undefined'&&(SETFIGS[id]||[]).length?'Minifigs and parts':'Parts'}</div><div data-pl></div>
 ${(mn>0||mnote.trim())?`<div class="ce-legacy">Earlier entry: ${mn>0?H(mn)+' missing piece'+(mn>1?'s':''):''}${mn>0&&mnote.trim()?' · ':''}${mnote.trim()?'“'+H(mnote.trim())+'”':''} <button type="button" class="ce-ghost" data-clrold="1">Clear</button></div>`:''}
 </details>`:'';
-    box.innerHTML=`<div class="ce-eh">${isSet?ICON_BRICK:ICON_FIG}<span>${owns?'In my collection':'Not in my collection yet'}</span>${st==='added'?'<span class="ce-badge">Added in app</span>':st==='edited'?'<span class="ce-badge ed">Edited in app</span>':''}</div>
+    box.innerHTML=`<div class="ce-eh">${isSet?ICON_BRICK:ICON_FIG}<span>${owns?'In my collection':'Not in my collection yet'}</span>${(st==='added'||st==='edited')?('<span class="ce-badge'+(st==='edited'?' ed':'')+'"'+(stOp<1?' style="opacity:'+Math.max(0.25,stOp)+'"':'')+'>'+(st==='added'?'Added in app':'Edited in app')+'</span>'):''}</div>
 ${ownLine}${fromH}
 ${unt.length?`<div class="ce-from ce-unt"><b>In your sets, not ticked as owned yet:</b> ${unt.map(x=>`<button type="button" class="ce-link" data-open="${H(x.k)}">${H(sn(x.k))} ${H(SETS[x.k]?SETS[x.k][0]:'')}${x.need>1?` (${x.h} of ${x.need})`:''}</button>`).join(', ')}<div class="muted small">Tick it in that set's Parts checklist, or mark it as owned (loose) below.</div></div>`:''}
 <div class="ce-lbl">${isSet?'Quantity':'Loose copies'}</div>${stepHTML(qty)}
 ${!isSet&&ins?`<div class="muted small" style="margin-top:4px">Loose copies are the ones not in a set. The ${ins} from sets come from the minifigs you ticked in those sets' Parts checklists; change those there.</div>`:''}
-<div class="ce-lbl">Condition${!isSet&&ins?' (loose copies)':''}</div><div class="ce-conds">${(isSet?SET_CONDS:FIG_CONDS).map(c=>`<button type="button" data-c="${H(c)}" aria-pressed="${c===cond}">${H(c)}</button>`).join('')}</div>
+<div class="ce-lbl">Condition${!isSet&&ins?' (loose copies)':''}</div><div class="ce-conds">${condButtonsHTML(kind,cond,false)}</div>
 ${missH}
 <div class="ce-go">${owns?`<button type="button" class="ce-add" data-save="1">Save</button>${(isSet||loose>0)?`<button type="button" class="ce-danger" data-rm="1">${armed?'Tap again to remove':(!isSet&&ins?'Remove loose copies':'Remove')}</button>`:''}${!isSet&&loose===0?`<button type="button" class="ce-add" data-own1="1">${ICON_FIG}Mark as owned (loose)</button>`:''}`:`<button type="button" class="ce-add" data-save="1">${isSet?ICON_BRICK:ICON_FIG}${isSet?'Add to my sets':'Mark as owned (loose)'}</button>`}
 ${r?`<button type="button" class="ce-ghost" data-undo="1">Undo app edits${fq?` (file: ×${fq})`:''}</button>`:''}</div>
 <div class="ce-msg" role="status">${m?H(m):''}</div>`;
+    try{paintSealedBanner(box.closest('.modal')||document,kind,id);}catch(e){}
     const slot=box.querySelector('[data-pl]');
     if(slot&&PARTS()){if(box._pl&&box._pl.dataset.id===kind+':'+id){slot.replaceWith(box._pl);if(box._pl.refreshCond)box._pl.refreshCond();}
-      else{const det=box.querySelector('.ce-miss');const go=()=>{if(!slot.isConnected)return;box._pl=PARTS().mount(slot,kind,id,()=>cond,(ev)=>{if(ev&&ev.figs)figRefresh();const sm=box.querySelector('.ce-miss>summary');if(sm){sm.querySelectorAll('.ce-badge').forEach(b=>b.remove());sm.insertAdjacentHTML('beforeend',sumBadge(kind,id));}try{decorate();}catch(e){}},
+      else{const det=box.querySelector('.ce-miss');const go=()=>{if(!slot.isConnected)return;box._pl=PARTS().mount(slot,kind,id,()=>cond,(ev)=>{if(ev&&ev.figs)figRefresh();if(!COND_PIN[kind+':'+id]){const auto=usedCondFromParts(kind,id);if(auto&&isUsedCond(cond))cond=auto;}const sm=box.querySelector('.ce-miss>summary');if(sm){sm.querySelectorAll('.ce-badge').forEach(b=>b.remove());sm.insertAdjacentHTML('beforeend',sumBadge(kind,id));}try{decorate();paintSealedBanner(box.closest('.modal')||document,kind,id);}catch(e){}},
           {saveBar:'none',onDirty:()=>{dirty=true;setSaveOv('dirty',box);}});};
         if(!det||det.open)go();else det.addEventListener('toggle',function t(){if(det.open){det.removeEventListener('toggle',t);go();}});}}
     else if(slot)slot.outerHTML='<p class="muted small">Parts lists are not available right now.</p>';
@@ -735,7 +781,7 @@ ${r?`<button type="button" class="ce-ghost" data-undo="1">Undo app edits${fq?` (
     const markDirty=()=>{dirty=true;setSaveOv('dirty',box);};
     box.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{grab();qty=Math.max(minQ,Math.min(999,qty+(+x.dataset.s)));armed=false;draw();markDirty();});
     const co=box.querySelector('[data-clrold]');if(co)co.onclick=()=>{grab();mn=0;mnote='';setMiss(kind,id,{n:0,note:''});draw();try{decorate();}catch(e){}};
-    box.querySelectorAll('.ce-conds button').forEach(x=>x.onclick=()=>{grab();cond=x.dataset.c;if(/incomplete/i.test(cond))mopen=true;armed=false;draw();markDirty();});
+    box.querySelectorAll('.ce-conds button').forEach(x=>x.onclick=()=>{grab();cond=x.dataset.c;pinCond(kind,id,true);if(/incomplete/i.test(cond))mopen=true;armed=false;draw();markDirty();});
     const o1=box.querySelector('[data-own1]');if(o1)o1.onclick=()=>{grab();markLoose(id);afterChange(box,info,'Marked as owned (loose ×1).');};
     box.querySelectorAll('[data-open]').forEach(x=>x.onclick=()=>{const k2=x.dataset.open;closePopup();setTimeout(()=>openSet(k2),350);});
     const d=box.querySelector('.ce-miss');if(d)d.addEventListener('toggle',()=>{mopen=d.open;});
@@ -761,7 +807,7 @@ ${r?`<button type="button" class="ce-ghost" data-undo="1">Undo app edits${fq?` (
   };
   draw(msg);
 }
-function afterChange(box,info,msg){
+function afterChange(box,info,msg){if(info)pinCond(info.kind,info.id,false);
   // keep the popup open; refresh its "You own" line and the editor
   const modal=box.closest('.modal');const q=info.kind==='set'?curQty('set',info.id):figTotal(info.id);
   if(modal){const meta=modal.querySelector('.mbody .meta');if(meta){const own=[...meta.querySelectorAll('span')].find(s=>/^You own/.test(s.textContent));
@@ -771,7 +817,8 @@ function afterChange(box,info,msg){
 }
 // a minifig ticked or unticked in a set's checklist: recount the Figs tab and scores (debounced; the popup stays open)
 let figRT=0;function figRefresh(){clearTimeout(figRT);figRT=setTimeout(()=>{try{render(owned);}catch(e){console.error('colledit figRefresh',e);}},300);}
-function closePopup(){const bg=document.getElementById('setmodal');if(!bg)return;const x=bg.querySelector('.mclose');if(x)x.click();else bg.remove();}
+function closePopup(){try{const modal=document.querySelector('#setmodal .modal');const info=modal&&modalInfo(modal);if(info)pinCond(info.kind,info.id,false);}catch(e){}const bg=document.getElementById('setmodal');if(!bg)return;const x=bg.querySelector('.mclose');if(x)x.click();else bg.remove();}
+document.addEventListener('click',e=>{if(!(e.target.closest&&e.target.closest('#setmodal .mclose')))return;try{const modal=document.querySelector('#setmodal .modal');const info=modal&&modalInfo(modal);if(info)pinCond(info.kind,info.id,false);}catch(err){};},true);
 try{new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes){if(n.nodeType!==1)continue;const bg=n.id==='setmodal'?n:(n.querySelector&&n.querySelector('#setmodal'));
   if(bg)requestAnimationFrame(()=>requestAnimationFrame(()=>enhance(bg)));}}).observe(document.body,{childList:true});}catch(e){}
 
@@ -859,7 +906,7 @@ function importMissing(text){
 }
 
 // ---------- start ----------
-window.StudCollEdit={hold:()=>{resetting=true;},toast,missing:()=>JSON.parse(JSON.stringify(MISS)),setMiss,figInfo,edits:()=>JSON.parse(JSON.stringify(EDITS)),setEdit,undoEdit,clearAll,status,openAdd,exportCSV};
+window.StudCollEdit={hold:()=>{resetting=true;},toast,missing:()=>JSON.parse(JSON.stringify(MISS)),setMiss,figInfo,edits:()=>JSON.parse(JSON.stringify(EDITS)),setEdit,undoEdit,clearAll,status,freshStatus,stampAge,syncUsedCond,isDone,isNoFigs,isSealedItem,usedCondFromParts,openAdd,exportCSV};
 try{
   if(!isDemo()){if(!getBase()&&typeof owned!=='undefined'&&owned&&(Object.keys(owned).length||Object.keys(exFigs()).length))snapBase();mergeMeta();}
   // Always redraw once now. app.js and share.js draw the page while their scripts load, before this file wraps figsFromSets,

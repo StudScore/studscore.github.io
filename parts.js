@@ -185,6 +185,8 @@ function summary(kind,id,cond){
 // COMPLETE stamp: started by hand, list loaded, every part and every minifig ticked (sticker sheets are extras)
 function isComplete(kind,id){const r=rec(kind,id),s=r&&r.s;if(!r||!r.ps||!s||!(s.n>0||s.F>0))return false;
   const fo=s.fo!=null?s.fo:(r.fq?(r.fb?s.F:-1):s.F-(s.f|0));return !s.m&&!s.f&&fo>=(s.F|0);}
+// All parts ticked, but one or more minifigs still unticked (checklist started by hand). Sets only.
+function isPartsCompleteExceptFigs(kind,id){if(kind!=='set')return false;const r=rec(kind,id),s=r&&r.s;if(!r||!r.ps||!s||!(s.n>0))return false;return !s.m&&(s.f|0)>0;}
 function missingText(kind,id){const s=summary(kind,id);if(s.state!=='missing')return '';
   const b=[];if(s.m)b.push(`${s.m} part${s.m>1?'s':''} in ${s.l} lot${s.l>1?'s':''}`);if(s.f)b.push(`${s.f} minifig${s.f>1?'s':''}`);return b.join(', ');}
 
@@ -239,7 +241,7 @@ function mount(slot,kind,id,getCond,onChange,opts){opts=opts||{};
     }
     el.querySelector('.pl-list').innerHTML=html||`<p class="pl-empty">${onlyMiss?'Nothing missing. This one is complete.':'No parts listed.'}</p>`;
   };
-  const changed=figs=>{storeSummary(kind,id,M,cond());paintHead();onChange&&onChange({figs:!!figs});if(opts.onDirty)opts.onDirty();};
+  const changed=figs=>{storeSummary(kind,id,M,cond());paintHead();try{if(window.StudCollEdit&&StudCollEdit.syncUsedCond)StudCollEdit.syncUsedCond(kind,id);}catch(e){}onChange&&onChange({figs:!!figs});if(opts.onDirty)opts.onDirty();};
   const setHave=(o,n)=>{const r=ensure(kind,id,cond());r.h[o.k]=Math.max(0,Math.min(o.q,n));if(!o.fig)r.ps=1;else delete r.fq;
     const row=el.querySelector(`.pl-r[data-k="${CSS.escape(o.k)}"]`);
     if(row){if(onlyMiss&&r.h[o.k]>=o.q){row.classList.add('done');row.querySelector('.pl-ck').setAttribute('aria-checked','true');setTimeout(()=>{if(row.isConnected&&onlyMiss&&have(rec(kind,id),o,cond())>=o.q)row.remove();},450);}
@@ -371,6 +373,6 @@ function resetFigTicks(){let n=0;for(const b of [ST.sets,ST.figs])for(const k in
     if(r.fb){delete r.fb;n++;}if(r.ps)r.fq=1;else delete r.fq;if(r.s)r.s.f=0;}
   clearTimeout(saveT);dirty=false;sv(LS,ST);return n;}
 function resetAll(){ST={sets:{},figs:{}};clearTimeout(saveT);dirty=false;try{localStorage.removeItem(LS);}catch(e){}MEM.clear();}
-window.StudParts={loose:LOOSE,isComplete,STAMP,resetFigTicks,resetAll,mount,figsOwned,started:(kind,id,cond)=>started_(rec(kind,id),cond),clearBrickLinkCopies:blClearLocal,summary,missingText,exportField,importField,clear,build,wanted:(kind,id)=>{const D=MEM.get(kind+':'+id);return D?wanted(kind,id,build(D),''):null;},
+window.StudParts={loose:LOOSE,isComplete,isPartsCompleteExceptFigs,STAMP,resetFigTicks,resetAll,mount,figsOwned,started:(kind,id,cond)=>started_(rec(kind,id),cond),clearBrickLinkCopies:blClearLocal,summary,missingText,exportField,importField,clear,build,wanted:(kind,id)=>{const D=MEM.get(kind+':'+id);return D?wanted(kind,id,build(D),''):null;},
   _state:()=>JSON.parse(JSON.stringify(ST)),flush,_flush:flush};
 })();
