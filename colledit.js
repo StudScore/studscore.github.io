@@ -339,7 +339,7 @@ function setEdit(kind,id,q,cond,info){
 }
 function undoEdit(kind,id){delete (kind==='set'?EDITS.sets:EDITS.figs)[id];saveEdits();mergeMeta();refresh();}
 function clearAll(){EDITS=norm(null);saveEdits();const fm=fileMeta();if(fm)sv(LS.meta,fm);try{if(window.StudCollection&&StudCollection.reloadMeta)StudCollection.reloadMeta();}catch(e){}refresh();}
-function refresh(){if(typeof render==='function'&&typeof owned!=='undefined')render(owned);
+function refresh(){holdScroll(()=>{if(typeof render==='function'&&typeof owned!=='undefined')render(owned);});
   try{if(window.StudBL&&StudBL.connected&&StudBL.connected())setTimeout(()=>{try{StudBL.sync(false);}catch(e){}},400);}catch(e){}}
 
 // ---------- catalog search (offline: data.js SETS, setfigs.js FIGNAMES, figids.js, figmeta.js) ----------
@@ -473,8 +473,10 @@ const css=document.createElement('style');css.setAttribute('data-ss','colledit')
 #ce-save-ov[hidden]{display:none!important}
 #ce-save-ov button{pointer-events:auto;margin:0;min-height:44px;width:min(100%,420px);justify-content:center;font-size:16px}
 #ce-save-ov button[disabled]{filter:none;background:#A5CA18;box-shadow:inset 0 3px 0 rgba(255,255,255,.35),inset 0 -3px 0 #6A8A10}
-#setmodal.ce-save-open .mscroll{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+#setmodal:has(.ce-edit) .mscroll,#setmodal.ce-save-open .mscroll{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 #setmodal.ce-save-open .ce-go>[data-save]{display:none}
+#setmodal.ce-save-open .ce-go>.ce-save-ph{display:block;flex:0 0 auto;width:var(--ce-save-w,5.5em);height:var(--ce-save-h,44px);margin:0;visibility:hidden;pointer-events:none;overflow:hidden}
+.ce-save-ph{display:none}
 .ce-list .ce-row{cursor:default}
 .ce-list .ce-row button{margin:0;padding:6px 10px;font-size:12px}
 .ce-empty{color:#E4E5E2;font-size:14px;padding:10px 0}
@@ -500,6 +502,98 @@ const css=document.createElement('style');css.setAttribute('data-ss','colledit')
 let toastT=0;
 function toast(msg){let t=document.getElementById('ce-toast');if(!t){t=document.createElement('div');t.id='ce-toast';t.className='ce-toast';t.setAttribute('role','status');document.body.appendChild(t);}
   t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true;},2600);}
+
+// Keep the page and any open modal/sheet exactly where they were across a save or redraw.
+// Anchor to the element that was in view (by a stable selector when we have one), not only
+// raw scrollTop, so a stamp or a "You own" line changing height above the viewport does not jump.
+let holdDepth=0,holdSnap=null,holdRaf=0,liveSnap=null;
+function isRootScroll(el){const r=document.scrollingElement||document.documentElement;return el===r||el===document.documentElement||el===document.body;}
+function scrollRoots(){
+  const out=[],seen=new Set();
+  const add=el=>{if(!el||seen.has(el))return;seen.add(el);
+    const root=isRootScroll(el),st=el!==document&&el.nodeType===1?getComputedStyle(el):null;
+    const oy=st?(st.overflowY+' '+st.overflow):'';
+    if(root||(el.classList&&el.classList.contains('mscroll'))||/(auto|scroll)/.test(oy))out.push(el);};
+  add(document.scrollingElement||document.documentElement);
+  document.querySelectorAll('.mscroll,.ce-res,.ce-list,.ce-pick').forEach(add);
+  return out;
+}
+function anchorSel(el,root){
+  const card=el.closest&&(el.closest('.setcard[data-num]')||el.closest('.figcard[data-id]')||el.closest('.pl-r[data-k]')||el.closest('.ce-edit'));
+  if(card){
+    if(card.getAttribute('data-num'))return {sel:'#mysets .setcard[data-num="'+CSS.escape(card.getAttribute('data-num'))+'"]'};
+    if(card.classList.contains('figcard')&&card.getAttribute('data-id'))return {sel:'#myfigs .figcard[data-id="'+CSS.escape(card.getAttribute('data-id'))+'"]'};
+    if(card.getAttribute('data-k'))return {sel:'.pl-r[data-k="'+CSS.escape(card.getAttribute('data-k'))+'"]',scope:root};
+  }
+  return null;
+}
+function viewTopOf(sc){return isRootScroll(sc)?0:sc.getBoundingClientRect().top;}
+function viewBotOf(sc){return isRootScroll(sc)?(window.innerHeight||document.documentElement.clientHeight):sc.getBoundingClientRect().bottom;}
+function scrolledBy(el,sc){
+  if(!el)return false;
+  for(let p=el.parentElement;p&&p!==sc;p=p.parentElement){
+    if(p.id==='setmodal'||p.id==='ce-save-ov'||(p.classList&&(p.classList.contains('mscroll')||p.classList.contains('modalbg')||p.classList.contains('modal'))))return false;
+    const st=getComputedStyle(p);
+    if(st.position==='fixed')return false;
+    if(/(auto|scroll)/.test(st.overflowY+' '+st.overflow)&&p.scrollHeight>p.clientHeight+1)return false;
+  }
+  return true;
+}
+function pickAnchor(sc){
+  // While a popup is open the page is locked (body overflow:hidden). Do not retarget
+  // window scroll from elements inside the modal — that is what jumped the board.
+  if(isRootScroll(sc)&&document.body.classList.contains('ss-popup-open'))return {el:sc,y:sc.scrollTop,lockY:sc.scrollTop};
+  const vt=viewTopOf(sc),vb=viewBotOf(sc);
+  const nodes=sc.querySelectorAll('.pl-r,.setcard,.figcard,.ce-edit,.pl-head,.ce-miss>summary,.ce-eh,.imgtile,.mbody p,.mbody h3,img');
+  let best=null,score=1e9;
+  for(const el of nodes){
+    if(!scrolledBy(el,sc))continue;
+    const r=el.getBoundingClientRect();if(r.height<2||r.width<2)continue;if(r.bottom<=vt+1||r.top>=vb-1)continue;const d=Math.abs(r.top-vt);if(d<score){score=d;best=el;}
+  }
+  const rec=best?anchorSel(best,sc):null;
+  return {el:sc,y:sc.scrollTop,anchor:best,rel:best?best.getBoundingClientRect().top-vt:0,sel:rec&&rec.sel,scope:rec&&rec.scope};
+}
+function resolveAnchor(s){
+  if(s.sel){try{const r=(s.scope&&s.scope.nodeType===1&&s.scope.isConnected)?s.scope:document;const el=r.querySelector(s.sel);if(el)return el;}catch(e){}}
+  if(s.anchor&&s.anchor.isConnected)return s.anchor;
+  return null;
+}
+function restoreSnap(snap){
+  if(!snap)return;
+  for(const s of snap){
+    if(!s.el||(s.el!==document.documentElement&&s.el!==document.body&&s.el!==document.scrollingElement&&!s.el.isConnected))continue;
+    if(s.lockY!=null&&isRootScroll(s.el)){if(Math.abs((s.el.scrollTop||0)-s.lockY)>0.5)s.el.scrollTop=s.lockY;continue;}
+    const a=resolveAnchor(s);
+    if(a){const now=a.getBoundingClientRect().top-viewTopOf(s.el);const d=now-s.rel;if(Math.abs(d)>0.5)s.el.scrollTop+=d;}
+    else s.el.scrollTop=s.y;
+  }
+}
+function holdScroll(fn){
+  const outer=!holdDepth;
+  if(outer){holdSnap=scrollRoots().map(pickAnchor);if(holdRaf)cancelAnimationFrame(holdRaf);holdRaf=0;}
+  holdDepth++;
+  let out;
+  try{out=fn();}catch(e){holdDepth--;if(!holdDepth){restoreSnap(holdSnap);holdSnap=null;}throw e;}
+  holdDepth--;
+  if(!holdDepth){
+    const snap=holdSnap;holdSnap=null;restoreSnap(snap);liveSnap=snap;
+    const again=()=>restoreSnap(snap);
+    if(typeof requestAnimationFrame==='function'){holdRaf=requestAnimationFrame(()=>{restoreSnap(snap);holdRaf=requestAnimationFrame(again);});}
+    else setTimeout(again,0);
+  }
+  return out;
+}
+
+
+// Pin the bottom Save to the visual viewport (iOS keyboard / shrinking address bar)
+// and keep the last in-view anchor when the viewport height jumps.
+function pinSaveOv(){
+  const el=document.getElementById('ce-save-ov');
+  if(!el||el.hidden){if(el){el.style.bottom='';el.style.left='';el.style.width='';el.style.right='';}return;}
+  const v=window.visualViewport;if(!v)return;
+  const gap=Math.max(0,Math.round((window.innerHeight||0)-((v.offsetTop||0)+v.height)));
+  el.style.bottom=gap+'px';el.style.left=Math.round(v.offsetLeft||0)+'px';el.style.right='auto';el.style.width=Math.round(v.width)+'px';
+}
 
 // ---------- bars on the Sets and Figs tabs ----------
 function counts(){let a=0,e=0,r=0;for(const kind of ['set','fig'])for(const id in (kind==='set'?EDITS.sets:EDITS.figs)){const s=status(kind,id);if(s==='added')a++;else if(s==='edited')e++;else if(s==='removed')r++;}return {a,e,r,n:a+e+r};}
@@ -723,20 +817,38 @@ function figUnticked(fid){const out=[];if(typeof SETFIGS==='undefined'||typeof o
 // quantity/condition change), then shows "Saved" and hides. The inline Save next to Remove stays
 // for when nothing is dirty; it is hidden while the overlay is up so there is never a pair of them.
 let ovState='off',ovTimer=0,ovBox=null;
+function placeSavePh(box){
+  if(!box)return;
+  const go=box.querySelector('.ce-go'),sv=box.querySelector('[data-save]');
+  if(!go||!sv)return;
+  let ph=go.querySelector('.ce-save-ph');
+  if(!ph){ph=document.createElement('span');ph.className='ce-save-ph';ph.setAttribute('aria-hidden','true');go.appendChild(ph);}
+  // Measure the Save button before it is taken out of flow, so the placeholder keeps the same slot.
+  if(getComputedStyle(sv).display!=='none'){const r=sv.getBoundingClientRect();
+    if(r.width&&r.height){go.style.setProperty('--ce-save-w',Math.round(r.width)+'px');go.style.setProperty('--ce-save-h',Math.round(r.height)+'px');}}
+}
 function setSaveOv(state,box){
-  if(box)ovBox=box;
-  ovState=state;clearTimeout(ovTimer);
-  const bg=document.getElementById('setmodal');
-  if(!bg||state==='off'){const el=document.getElementById('ce-save-ov');if(el)el.hidden=true;if(bg)bg.classList.remove('ce-save-open');ovState='off';return;}
-  let el=document.getElementById('ce-save-ov');
-  if(!el){el=document.createElement('div');el.id='ce-save-ov';el.setAttribute('role','status');el.setAttribute('aria-live','polite');
-    el.innerHTML='<button type="button" class="ce-add" data-ce-save-ov>Save</button>';
-    el.querySelector('button').addEventListener('click',()=>{const b=ovBox||document.querySelector('#setmodal .ce-edit');if(b&&b._commit)b._commit();});}
-  if(el.parentNode!==bg)bg.appendChild(el);
-  el.hidden=false;bg.classList.add('ce-save-open');
-  const btn=el.querySelector('button');
-  if(state==='saved'){btn.textContent='Saved';btn.disabled=true;ovTimer=setTimeout(()=>setSaveOv('off'),1400);}
-  else{btn.textContent='Save';btn.disabled=false;}
+  holdScroll(()=>{
+    if(box)ovBox=box;
+    ovState=state;clearTimeout(ovTimer);
+    const bg=document.getElementById('setmodal');
+    const host=box||ovBox||(bg&&bg.querySelector('.ce-edit'));
+    if(host&&state!=='off')placeSavePh(host);
+    if(!bg||state==='off'){const el=document.getElementById('ce-save-ov');if(el)el.hidden=true;if(bg)bg.classList.remove('ce-save-open');ovState='off';
+      try{const a=document.activeElement;if(a&&a.closest&&a.closest('#ce-save-ov')&&a.blur)a.blur();}catch(e){}
+      try{pinSaveOv();}catch(e){}
+      return;}
+    let el=document.getElementById('ce-save-ov');
+    if(!el){el=document.createElement('div');el.id='ce-save-ov';el.setAttribute('role','status');el.setAttribute('aria-live','polite');
+      el.innerHTML='<button type="button" class="ce-add" data-ce-save-ov>Save</button>';
+      el.querySelector('button').addEventListener('click',()=>{const b=ovBox||document.querySelector('#setmodal .ce-edit');if(b&&b._commit)b._commit();});}
+    if(el.parentNode!==bg)bg.appendChild(el);
+    el.hidden=false;bg.classList.add('ce-save-open');
+    const btn=el.querySelector('button');
+    if(state==='saved'){btn.textContent='Saved';btn.disabled=true;try{btn.blur();}catch(e){}ovTimer=setTimeout(()=>setSaveOv('off'),1400);}
+    else{btn.textContent='Save';btn.disabled=false;}
+    try{pinSaveOv();}catch(e){}
+  });
 }
 
 // ---------- editor inside the set / fig popup ----------
@@ -773,7 +885,7 @@ ${r?`<button type="button" class="ce-ghost" data-undo="1">Undo app edits${fq?` (
     try{paintSealedBanner(box.closest('.modal')||document,kind,id);}catch(e){}
     const slot=box.querySelector('[data-pl]');
     if(slot&&PARTS()){if(box._pl&&box._pl.dataset.id===kind+':'+id){slot.replaceWith(box._pl);if(box._pl.refreshCond)box._pl.refreshCond();}
-      else{const det=box.querySelector('.ce-miss');const go=()=>{if(!slot.isConnected)return;box._pl=PARTS().mount(slot,kind,id,()=>cond,(ev)=>{if(ev&&ev.figs)figRefresh();if(!COND_PIN[kind+':'+id]){const auto=usedCondFromParts(kind,id);if(auto&&isUsedCond(cond))cond=auto;}const sm=box.querySelector('.ce-miss>summary');if(sm){sm.querySelectorAll('.ce-badge').forEach(b=>b.remove());sm.insertAdjacentHTML('beforeend',sumBadge(kind,id));}try{decorate();paintSealedBanner(box.closest('.modal')||document,kind,id);}catch(e){}},
+      else{const det=box.querySelector('.ce-miss');const go=()=>{if(!slot.isConnected)return;box._pl=PARTS().mount(slot,kind,id,()=>cond,(ev)=>{holdScroll(()=>{if(ev&&ev.figs)figRefresh();if(!COND_PIN[kind+':'+id]){const auto=usedCondFromParts(kind,id);if(auto&&isUsedCond(cond))cond=auto;}const sm=box.querySelector('.ce-miss>summary');if(sm){sm.querySelectorAll('.ce-badge').forEach(b=>b.remove());sm.insertAdjacentHTML('beforeend',sumBadge(kind,id));}try{decorate();paintSealedBanner(box.closest('.modal')||document,kind,id);}catch(e){}});},
           {saveBar:'none',onDirty:()=>{dirty=true;setSaveOv('dirty',box);}});};
         if(!det||det.open)go();else det.addEventListener('toggle',function t(){if(det.open){det.removeEventListener('toggle',t);go();}});}}
     else if(slot)slot.outerHTML='<p class="muted small">Parts lists are not available right now.</p>';
@@ -791,7 +903,7 @@ ${r?`<button type="button" class="ce-ghost" data-undo="1">Undo app edits${fq?` (
       const infoF=isSet?null:{name:figLabel(id),theme:figThemeOf(fid,/^fig-/i.test(id)?blOf(id):id)};
       if(owns)setMiss(kind,id,{n:mn,note:mnote});
       const prevLoose=loose,prevQ=isSet?now:loose;
-      if(qty!==prevQ||cond!==(curCond(kind,id)||DEF[kind])||!owns)setEdit(kind,id,qty,cond,infoF);else refresh();
+      if(qty!==prevQ||cond!==(curCond(kind,id)||DEF[kind])||!owns)setEdit(kind,id,qty,cond,infoF);else{try{decorate();}catch(e){}}
       dirty=false;
       const note=owns?(isSet||qty>=prevLoose?'Saved.':'Saved. Loose copies now ×'+qty+'.'):'Added to your collection.';
       if(owns)setSaveOv('saved',box);else setSaveOv('off');
@@ -807,16 +919,16 @@ ${r?`<button type="button" class="ce-ghost" data-undo="1">Undo app edits${fq?` (
   };
   draw(msg);
 }
-function afterChange(box,info,msg){if(info)pinCond(info.kind,info.id,false);
+function afterChange(box,info,msg){holdScroll(()=>{if(info)pinCond(info.kind,info.id,false);
   // keep the popup open; refresh its "You own" line and the editor
   const modal=box.closest('.modal');const q=info.kind==='set'?curQty('set',info.id):figTotal(info.id);
   if(modal){const meta=modal.querySelector('.mbody .meta');if(meta){const own=[...meta.querySelectorAll('span')].find(s=>/^You own/.test(s.textContent));
     const txt=info.kind==='set'?(q>1?`You own ×${q}`:''):(q?`You own ×${q}`:'');
     if(own){if(txt)own.textContent=txt;else own.remove();}else if(txt){const s=document.createElement('span');s.textContent=txt;meta.appendChild(s);}}}
   paintEditor(box,info,msg);
-}
+  });}
 // a minifig ticked or unticked in a set's checklist: recount the Figs tab and scores (debounced; the popup stays open)
-let figRT=0;function figRefresh(){clearTimeout(figRT);figRT=setTimeout(()=>{try{render(owned);}catch(e){console.error('colledit figRefresh',e);}},300);}
+let figRT=0;function figRefresh(){clearTimeout(figRT);figRT=setTimeout(()=>{try{holdScroll(()=>render(owned));}catch(e){console.error('colledit figRefresh',e);}},300);}
 function closePopup(){try{const modal=document.querySelector('#setmodal .modal');const info=modal&&modalInfo(modal);if(info)pinCond(info.kind,info.id,false);}catch(e){}const bg=document.getElementById('setmodal');if(!bg)return;const x=bg.querySelector('.mclose');if(x)x.click();else bg.remove();}
 document.addEventListener('click',e=>{if(!(e.target.closest&&e.target.closest('#setmodal .mclose')))return;try{const modal=document.querySelector('#setmodal .modal');const info=modal&&modalInfo(modal);if(info)pinCond(info.kind,info.id,false);}catch(err){};},true);
 try{new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes){if(n.nodeType!==1)continue;const bg=n.id==='setmodal'?n:(n.querySelector&&n.querySelector('#setmodal'));
@@ -906,7 +1018,7 @@ function importMissing(text){
 }
 
 // ---------- start ----------
-window.StudCollEdit={hold:()=>{resetting=true;},toast,missing:()=>JSON.parse(JSON.stringify(MISS)),setMiss,figInfo,edits:()=>JSON.parse(JSON.stringify(EDITS)),setEdit,undoEdit,clearAll,status,freshStatus,stampAge,syncUsedCond,isDone,isNoFigs,isSealedItem,usedCondFromParts,openAdd,exportCSV};
+window.StudCollEdit={hold:()=>{resetting=true;},holdScroll,toast,missing:()=>JSON.parse(JSON.stringify(MISS)),setMiss,figInfo,edits:()=>JSON.parse(JSON.stringify(EDITS)),setEdit,undoEdit,clearAll,status,freshStatus,stampAge,syncUsedCond,isDone,isNoFigs,isSealedItem,usedCondFromParts,openAdd,exportCSV};
 try{
   if(!isDemo()){if(!getBase()&&typeof owned!=='undefined'&&owned&&(Object.keys(owned).length||Object.keys(exFigs()).length))snapBase();mergeMeta();}
   // Always redraw once now. app.js and share.js draw the page while their scripts load, before this file wraps figsFromSets,
@@ -918,6 +1030,56 @@ try{
 }catch(e){console.error('colledit init',e);}
 // Start-up curtain (index.html adds html.booting). Lift it once app.js has opened the tab from the address (its
 // DOMContentLoaded handler runs before this one) and the redraw above has run, so the first thing shown is the right tab, fully drawn.
+// iOS Safari (and similar) scrolls a focused control into view. On a save tap that
+// moves the page or the modal; restore the position we had when the tap started.
+(function(){let snap=null,vvH=0,vvT=0,vvTimer=0;
+  const inUI=t=>t&&t.closest&&(t.closest('#setmodal')||t.closest('#ce-save-ov')||t.closest('.ce-edit'));
+  const isField=t=>t&&t.matches&&t.matches('input,textarea,select,[contenteditable="true"]');
+  const capture=()=>scrollRoots().map(pickAnchor);
+  const arm=e=>{if(inUI(e.target)){snap=capture();liveSnap=snap;}};
+  document.addEventListener('pointerdown',arm,true);
+  document.addEventListener('touchstart',arm,{capture:true,passive:true});
+  document.addEventListener('focusin',e=>{
+    if(!inUI(e.target))return;
+    try{if(e.target.focus)e.target.focus({preventScroll:true});}catch(err){}
+    const s=snap||liveSnap;if(!s)return;
+    const go=()=>restoreSnap(s);
+    go();if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{go();requestAnimationFrame(go);});
+  },true);
+  // Keyboard closing (input blur) resizes the visual viewport on iOS; hold the last anchor.
+  document.addEventListener('focusout',e=>{
+    if(!isField(e.target)||!inUI(e.target))return;
+    const s=snap||liveSnap||capture();
+    const go=()=>{restoreSnap(s);try{pinSaveOv();}catch(err){}};
+    go();[50,200,350,500].forEach(ms=>setTimeout(go,ms));
+  },true);
+  document.addEventListener('scroll',e=>{
+    if(holdDepth)return;
+    const t=e.target;
+    if(t===document||t===document.documentElement||t===document.body||
+       (t&&t.classList&&(t.classList.contains('mscroll')||t.classList.contains('ce-res')||t.classList.contains('ce-list')||t.classList.contains('ce-pick'))))
+      liveSnap=capture();
+  },{capture:true,passive:true});
+  function onVV(){
+    try{pinSaveOv();}catch(e){}
+    const v=window.visualViewport;
+    const h=v?v.height:(window.innerHeight||0);
+    const t=v?(v.offsetTop||0):0;
+    const jumped=Math.abs(h-vvH)>8||Math.abs(t-vvT)>24;
+    vvH=h;vvT=t;
+    if(!jumped)return;
+    const s=liveSnap||snap;if(!s)return;
+    const go=()=>{restoreSnap(s);try{pinSaveOv();}catch(e){}};
+    go();
+    if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{go();requestAnimationFrame(go);});
+    clearTimeout(vvTimer);vvTimer=setTimeout(go,280);
+  }
+  const v=window.visualViewport;
+  if(v){vvH=v.height;vvT=v.offsetTop||0;v.addEventListener('resize',onVV);v.addEventListener('scroll',()=>{try{pinSaveOv();}catch(e){};});}
+  else vvH=window.innerHeight||0;
+  window.addEventListener('resize',onVV);
+  window.addEventListener('orientationchange',()=>setTimeout(onVV,200));
+})();
 function bootDone(){try{(window.__studBootDone||function(){document.documentElement.classList.remove('booting');})();}catch(e){}}
 if(document.readyState==='loading')window.addEventListener('DOMContentLoaded',bootDone);else bootDone();
 })();

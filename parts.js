@@ -241,7 +241,7 @@ function mount(slot,kind,id,getCond,onChange,opts){opts=opts||{};
     }
     el.querySelector('.pl-list').innerHTML=html||`<p class="pl-empty">${onlyMiss?'Nothing missing. This one is complete.':'No parts listed.'}</p>`;
   };
-  const changed=figs=>{storeSummary(kind,id,M,cond());paintHead();try{if(window.StudCollEdit&&StudCollEdit.syncUsedCond)StudCollEdit.syncUsedCond(kind,id);}catch(e){}onChange&&onChange({figs:!!figs});if(opts.onDirty)opts.onDirty();};
+  const changed=figs=>{const go=()=>{storeSummary(kind,id,M,cond());paintHead();try{if(window.StudCollEdit&&StudCollEdit.syncUsedCond)StudCollEdit.syncUsedCond(kind,id);}catch(e){}onChange&&onChange({figs:!!figs});if(opts.onDirty)opts.onDirty();};if(window.StudCollEdit&&StudCollEdit.holdScroll)StudCollEdit.holdScroll(go);else go();};
   const setHave=(o,n)=>{const r=ensure(kind,id,cond());r.h[o.k]=Math.max(0,Math.min(o.q,n));if(!o.fig)r.ps=1;else delete r.fq;
     const row=el.querySelector(`.pl-r[data-k="${CSS.escape(o.k)}"]`);
     if(row){if(onlyMiss&&r.h[o.k]>=o.q){row.classList.add('done');row.querySelector('.pl-ck').setAttribute('aria-checked','true');setTimeout(()=>{if(row.isConnected&&onlyMiss&&have(rec(kind,id),o,cond())>=o.q)row.remove();},450);}
