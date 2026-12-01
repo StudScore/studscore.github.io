@@ -404,8 +404,8 @@ const css=document.createElement('style');css.setAttribute('data-ss','colledit')
 .ce-badge.ok{background:#4B9F4A;color:#F2F3F2;display:inline-flex;align-items:center;gap:3px;padding-left:3px}.ce-badge.ok .pl-stic{width:14px;height:13px}
 .ce-badge.ce-tr{left:auto;right:8px}
 .ce-badge.nf{background:#0A3463;color:#F2CD37;display:inline-flex;align-items:center;gap:3px;padding-left:3px}.ce-badge.nf .ce-nfic{width:11px;height:13px;flex:0 0 auto}
-.setcard .imgtile,.figcard .imgtile,.modal .imgtile.mtile{position:relative}
-.ce-sealed{position:absolute;top:0;left:0;right:0;z-index:3;background:repeating-linear-gradient(-45deg,#F2CD37 0 8px,#FFE08A 8px 16px);color:#05131D;font-size:10px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;text-align:center;padding:3px 6px;border-bottom:2px solid #05131D;box-shadow:inset 0 2px 0 rgba(255,255,255,.35);pointer-events:none}
+.setcard .imgtile,.figcard .imgtile,.modal .imgtile.mtile{position:relative;overflow:hidden}
+.ce-sealed{position:absolute;top:auto;bottom:0;left:0;right:0;z-index:3;background:repeating-linear-gradient(-45deg,#F2CD37 0 8px,#FFE08A 8px 16px);color:#05131D;font-size:10px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;text-align:center;padding:3px 6px;border-top:2px solid #05131D;border-bottom:0;box-shadow:inset 0 -2px 0 rgba(255,255,255,.35);pointer-events:none}
 .ce-own-line{margin-top:8px;font-size:14px}
 .ce-from{margin-top:4px;font-size:13px;line-height:1.5}
 .ce-link{background:none;border:0;padding:0;margin:0;color:#F2CD37;font-weight:700;text-decoration:underline;font-size:13px;cursor:pointer}

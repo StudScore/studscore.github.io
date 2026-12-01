@@ -41,27 +41,70 @@ if(typeof figMetaTxt==='function'){
 }
 
 // ---------- value history for one set or fig ----------
-function itemPoints(id){
+const FIG_SNAPS='studFigSnapshots';
+const today=()=>{const d=new Date();const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());};
+function figAliases(id){
+  const out=[],seen=new Set();
+  const add=k=>{if(!k)return;const s=String(k);if(seen.has(s))return;seen.add(s);out.push(s);
+    const bare=s.replace(/^fig:/i,'');if(bare!==s&&!seen.has(bare)){seen.add(bare);out.push(bare);}
+    const pref='fig:'+bare;if(!seen.has(pref)){seen.add(pref);out.push(pref);}};
+  add(id);
+  try{const r=idsOf(id.replace(/^fig:/i,''));if(r){add(r.fig);add(r.bl);add(r.bo);}}catch(e){}
+  return out;
+}
+function snapVal(s,id){
+  if(!s)return null;
+  for(const k of figAliases(id)){
+    if(s[k]!=null&&isFinite(+s[k]))return +s[k];
+  }
+  return null;
+}
+function dedupePts(pts){
+  pts=pts.filter(p=>p&&p.v>0&&p.d).sort((a,b)=>a.t-b.t);
+  const seen={},uniq=[];pts.forEach(p=>{if(seen[p.d]!=null)uniq[seen[p.d]]=p;else{seen[p.d]=uniq.length;uniq.push(p);}});
+  return uniq;
+}
+function itemPoints(id,kind){
   if(!id)return {pts:[],src:'',cur:'USD',label:''};
-  // 1. on-device checkpoints (sets only today; collection.js does not snapshot figs)
+  const isFig=kind==='fig'||(!kind&&(/^fig[:-]/i.test(String(id))||!(/-\d+$/.test(String(id)))));
+  // 1. on-device checkpoints. collection.js snapshots sets only (it overwrites
+  // today's snap with set keys). Fig unit prices are saved separately in
+  // studFigSnapshots, and we also read any fig: keys that happen to be on a set snap.
   if(!isDemo()){
-    const snaps=ld('studSnapshots',[]).filter(x=>x&&x.s&&x.d&&x.s[id]!=null&&isFinite(+x.s[id]));
-    const cur=(snaps[0]&&snaps[0].cur)||'USD';
-    const same=snaps.filter(x=>(x.cur||'USD')===cur);
-    const pts=same.map(x=>({t:tOf(x.d),d:x.d,v:+x.s[id]})).filter(p=>p.v>0).sort((a,b)=>a.t-b.t);
-    // de-dupe same day (keep last)
-    const seen={};const uniq=[];pts.forEach(p=>{if(seen[p.d]!=null)uniq[seen[p.d]]=p;else{seen[p.d]=uniq.length;uniq.push(p);}});
-    if(uniq.length>=2)return {pts:uniq,src:'checkpoints',cur,label:'Checkpoints saved on this device, '+fmtD(uniq[0].d)+' to '+fmtD(uniq[uniq.length-1].d)+'.'};
+    const setSnaps=ld('studSnapshots',[]),figSnaps=ld(FIG_SNAPS,[]);
+    const byDay={};
+    const take=(rows,figOnly)=>{
+      (rows||[]).forEach(x=>{
+        if(!x||!x.s||!x.d)return;
+        const v=isFig?snapVal(x.s,id):(x.s[id]!=null&&isFinite(+x.s[id])?+x.s[id]:null);
+        if(v==null||!isFinite(v)||v<=0)return;
+        const cur=x.cur||'USD';
+        const prev=byDay[x.d];
+        if(!prev||(figOnly&&!prev.fig))byDay[x.d]={t:tOf(x.d),d:x.d,v,cur,fig:!!figOnly};
+      });
+    };
+    take(setSnaps,false);take(figSnaps,true);
+    let pts=Object.values(byDay);
+    if(isFig)pts=addTodayFig(pts,id);
+    const cur=(pts[0]&&pts[0].cur)||'USD';
+    const same=dedupePts(pts.filter(p=>(p.cur||'USD')===cur));
+    if(same.length>=2)return {pts:same,src:'checkpoints',cur,label:'Checkpoints saved on this device, '+fmtD(same[0].d)+' to '+fmtD(same[same.length-1].d)+'.'};
   }
   // 1b. BrickLink sold averages saved on this device by blsync.js (one per day it refreshed), unit price
   if(!isDemo()&&window.StudBL&&typeof StudBL.history==='function'){
-    const key=/-\d+$/.test(id)?id:'fig:'+id;let bh=[];try{bh=StudBL.history(key)||[];}catch(e){}
-    const st=StudBL._state&&StudBL._state().P,o=st&&st[key],cur=(o&&((o.N&&o.N.cur)||(o.U&&o.U.cur)))||'USD';
-    const pts=bh.map(p=>({t:tOf(p.d),d:p.d,v:p.v}));
+    const keys=isFig?figAliases(id).flatMap(k=>{const bare=String(k).replace(/^fig:/i,'');return ['fig:'+bare,bare];}):[id];
+    let bh=[],cur='USD',seen=new Set();
+    keys.forEach(key=>{
+      if(seen.has(key))return;seen.add(key);
+      let rows=[];try{rows=StudBL.history(key)||[];}catch(e){}
+      if(rows.length>bh.length){bh=rows;try{const st=StudBL._state&&StudBL._state().P,o=st&&st[key];cur=(o&&((o.N&&o.N.cur)||(o.U&&o.U.cur)))||cur;}catch(e){}}
+    });
+    const pts=bh.map(p=>({t:tOf(p.d),d:p.d,v:p.v})).filter(p=>p.v>0);
+    if(isFig){const more=addTodayFig(pts,id);if(more.length>pts.length)pts.splice(0,pts.length,...more);}
     if(pts.length>=2)return {pts,src:'bricklink',cur,label:'BrickLink sold averages saved on this device, '+fmtD(pts[0].d)+' to '+fmtD(pts[pts.length-1].d)+'.'};
   }
   // 2. prices.json monthly history
-  const rec=priceRec(id);
+  const rec=priceRec(id,isFig);
   if(rec&&Array.isArray(rec.history)&&rec.history.length){
     const cur=(PRICES&&PRICES.currency)||'USD';
     const pts=[];
@@ -77,7 +120,7 @@ function itemPoints(id){
     }
   }
   // 3. community prices
-  const ci=commItem(id);
+  const ci=commItem(id,isFig);
   if(ci){
     const cur=(COMM&&COMM.currency)||'USD';
     const pick=ci.new&&Array.isArray(ci.new.history)&&ci.new.history.length>=2?ci.new:ci.used;
@@ -90,19 +133,51 @@ function itemPoints(id){
   }
   return {pts:[],src:'',cur:'USD',label:''};
 }
+function addTodayFig(pts,id){
+  if(typeof figValueOf!=='function')return pts;
+  let F={};try{F=(typeof allFigs==='function'?allFigs(owned,(typeof extras!=='undefined'&&extras)||null):{})||{};}catch(e){F={};}
+  let f=F[id];if(!f){for(const k of figAliases(id)){if(F[k]){f=F[k];break;}}}
+  let fv=null;try{fv=figValueOf(id,f);}catch(e){}
+  if(!fv||!(fv.v>0)||fv.example)return pts;
+  const d=today(),cur=fv.cur||'USD';
+  if(pts.some(p=>p.d===d||p.d&&String(p.d).slice(0,10)===d))return pts;
+  return dedupePts(pts.concat([{t:tOf(d),d,v:+fv.v,cur}]));
+}
 function num(v){v=parseFloat(v);return isFinite(v)&&v>0?v:0;}
-function priceRec(id){
+function priceRec(id,isFig){
   if(!PRICES||!id)return null;
-  const s=PRICES.sets&&(PRICES.sets[id]||PRICES.sets[id.toLowerCase()]);
-  if(s)return s;
-  const F=PRICES.figs;
-  if(F)return F[id]||F[id.toLowerCase()]||null;
+  const keys=isFig?figAliases(id):[id,String(id).toLowerCase()];
+  const S=PRICES.sets,F=PRICES.figs;
+  for(const k of keys){
+    if(!isFig&&S){const s=S[k]||S[String(k).toLowerCase()];if(s)return s;}
+    if(F){const f=F[k]||F[String(k).toLowerCase()]||F[String(k).replace(/^fig:/i,'')];if(f)return f;}
+  }
+  if(!isFig&&S){const s=S[id]||S[id.toLowerCase()];if(s)return s;}
   return null;
 }
-function commItem(id){
+function commItem(id,isFig){
   if(!COMM||!COMM.items||!id)return null;
   const it=COMM.items;
+  const keys=isFig?figAliases(id):[id,String(id).toLowerCase(),String(id).replace(/-1$/,'')];
+  for(const k of keys){if(it[k])return it[k];if(it[String(k).toLowerCase()])return it[String(k).toLowerCase()];}
   return it[id]||it[id.toLowerCase()]||it[String(id).replace(/-1$/,'')]||null;
+}
+function saveFigCheckpoints(){
+  if(isDemo()||typeof figValueOf!=='function')return;
+  let F={};try{F=(typeof allFigs==='function'?allFigs(owned,(typeof extras!=='undefined'&&extras)||null):{})||{};}catch(e){return;}
+  const s={},d=today();let n=0,cur=null;
+  for(const id in F){
+    let fv=null;try{fv=figValueOf(id,F[id]);}catch(e){}
+    if(!fv||!(fv.v>0)||fv.example)continue;
+    if(cur&&fv.cur&&fv.cur!==cur)continue;
+    if(!cur)cur=fv.cur||'USD';
+    s['fig:'+id]=+fv.v.toFixed(2);n++;
+  }
+  if(!n)return;
+  const snaps=ld(FIG_SNAPS,[]);
+  const e={d,cur:cur||'USD',s};
+  if(snaps.length&&snaps[snaps.length-1].d===d)snaps[snaps.length-1]=e;else snaps.push(e);
+  try{localStorage.setItem(FIG_SNAPS,JSON.stringify(snaps.slice(-730)));}catch(e){}
 }
 
 function chartSVG(W,pts,cur){
@@ -126,10 +201,10 @@ function chartSVG(W,pts,cur){
 const EMPTY='Value history builds up as you visit. Each visit with a value for this item saves a dated checkpoint on this device.';
 
 function historyHTML(id,kind,width){
-  const M=itemPoints(id);
+  const M=itemPoints(id,kind);
   let h=`<h4>Value history</h4>`;
   if(M.pts.length>=2){
-    h+=`<div class="sd-chart no-swipe" data-id="${E(id)}">${chartSVG(width||320,M.pts,M.cur)}</div>`;
+    h+=`<div class="sd-chart no-swipe" data-id="${E(id)}" data-kind="${E(kind||'')}">${chartSVG(width||320,M.pts,M.cur)}</div>`;
     h+=`<p class="muted small">${E(M.label)} Values are estimates, not offers.</p>`;
   }else{
     h+=`<div class="sd-empty">${EMPTY}</div>`;
@@ -205,27 +280,33 @@ function modalInfo(modal){
 
 function enhanceModal(modal){
   modal=modal||document.getElementById('setmodal');
-  if(!modal||modal.dataset.sd==='1')return;
+  if(!modal)return;
   const info=modalInfo(modal);if(!info)return;
   const body=modal.querySelector('.mbody');if(!body)return;
-  modal.dataset.sd='1';
-  // Catalog chips near the top (after .meta). In fig popups they replace the
-  // plain BrickLink / Brick Owl ID line. The bottom "View on …" button moves up into this row.
-  const items=catalogItems(info.id,info.kind);
-  placeChipRow(body,catalogChipsHTML(info.id,info.kind));
-  removeMovedCatalogBtns(body,items);
+  const first=modal.dataset.sd!=='1';
+  if(first){
+    modal.dataset.sd='1';
+    // Catalog chips near the top (after .meta). In fig popups they replace the
+    // plain BrickLink / Brick Owl ID line. The bottom "View on …" button moves up into this row.
+    const items=catalogItems(info.id,info.kind);
+    placeChipRow(body,catalogChipsHTML(info.id,info.kind));
+    removeMovedCatalogBtns(body,items);
+  }
   // Chart: after the Value block (h4 + following content), or at the end of the body.
-  if(!body.querySelector('.sd-chart, .sd-empty')){
+  // Re-insert if a later hook rebuilt the body and wiped the chart.
+  if(!body.querySelector('.sd-chart, .sd-empty, .sd-hist')){
     const w=Math.max(260,(body.clientWidth||320)-8);
     const h4=[...body.querySelectorAll('h4')].find(x=>/^value$/i.test(x.textContent.trim()));
     const box=document.createElement('div');box.className='sd-hist';box.innerHTML=historyHTML(info.id,info.kind,w);
     if(h4){
       let n=h4.nextElementSibling,last=h4;
-      while(n&&n.tagName!=='H4'&&!n.classList.contains('sd-hist')&&n.tagName!=='A'){last=n;n=n.nextElementSibling;}
+      while(n&&n.tagName!=='H4'&&!n.classList.contains('sd-hist')&&n.tagName!=='A'&&!n.classList.contains('ce-edit')){last=n;n=n.nextElementSibling;}
       last.insertAdjacentElement('afterend',box);
     }else{
+      const edit=body.querySelector('.ce-edit');
       const btn=body.querySelector('a.btn');
-      if(btn)btn.insertAdjacentElement('beforebegin',box);else body.appendChild(box);
+      if(edit)edit.insertAdjacentElement('afterend',box);
+      else if(btn)btn.insertAdjacentElement('beforebegin',box);else body.appendChild(box);
     }
   }
 }
@@ -233,18 +314,32 @@ function enhanceModal(modal){
 function paintChart(modal){
   const el=(modal||document).querySelector('.sd-chart');
   if(!el||!el.dataset.id)return;
-  const M=itemPoints(el.dataset.id);if(M.pts.length<2)return;
+  const M=itemPoints(el.dataset.id,el.dataset.kind||undefined);if(M.pts.length<2)return;
   const w=Math.max(260,(el.clientWidth||el.parentElement&&el.parentElement.clientWidth||320)-4);
   el.innerHTML=chartSVG(w,M.pts,M.cur);
 }
 
+let srcOpen=false;
 function enhanceSources(){
-  const ul=document.querySelector('#cx-sources + ul, #cx-sources ul');
-  if(!ul||ul.querySelector('.sd-src'))return;
-  const li=document.createElement('li');li.className='sd-src';
-  li.innerHTML='Minifig BrickLink and Brick Owl numbers: <a href="https://rebrickable.com/downloads/" target="_blank" rel="noopener">Rebrickable</a> set_mappings.csv. A number is shown only when Rebrickable lists it.';
-  const facts=[...ul.children].find(x=>/set facts/i.test(x.textContent));
-  if(facts)facts.insertAdjacentElement('afterend',li);else ul.appendChild(li);
+  const h2=document.getElementById('cx-sources');
+  if(!h2)return;
+  let ul=h2.nextElementSibling;
+  if(!(ul&&ul.tagName==='UL'))ul=h2.parentNode&&h2.parentNode.querySelector('ul.cx-note');
+  if(ul&&!ul.querySelector('.sd-src')){
+    const li=document.createElement('li');li.className='sd-src';
+    li.innerHTML='Minifig BrickLink and Brick Owl numbers: <a href="https://rebrickable.com/downloads/" target="_blank" rel="noopener">Rebrickable</a> set_mappings.csv. A number is shown only when Rebrickable lists it.';
+    const facts=[...ul.children].find(x=>/set facts/i.test(x.textContent));
+    if(facts)facts.insertAdjacentElement('afterend',li);else ul.appendChild(li);
+  }
+  if(h2.closest('details.cx-src'))return;
+  if(!ul||ul.tagName!=='UL')return;
+  const box=document.createElement('details');box.className='cx-src';
+  box.id='cx-sources';h2.removeAttribute('id');
+  const sum=document.createElement('summary');sum.textContent='Sources and caveats';
+  h2.parentNode.insertBefore(box,h2);
+  box.appendChild(sum);box.appendChild(h2);box.appendChild(ul);
+  box.open=!!srcOpen||location.hash==='#cx-sources';
+  box.addEventListener('toggle',()=>{srcOpen=box.open;});
 }
 
 // Watch for the set/fig popup. The observer is async, so collection.js has already
@@ -267,8 +362,16 @@ if(typeof openSet==='function'){
     return r;
   };
 }
+if(typeof openFig==='function'){
+  const _openF=openFig;
+  openFig=function(id){
+    const r=_openF.apply(this,arguments);
+    requestAnimationFrame(()=>{enhanceModal();requestAnimationFrame(()=>paintChart());});
+    return r;
+  };
+}
 
-function afterRender(){try{enhanceSources();}catch(e){}}
+function afterRender(){try{saveFigCheckpoints();}catch(e){}try{enhanceSources();}catch(e){}}
 window.addEventListener('DOMContentLoaded',()=>{
   if(typeof render==='function'){const _r=render;render=function(){const r=_r.apply(this,arguments);afterRender();return r;};}
   afterRender();
@@ -296,7 +399,15 @@ const css=document.createElement('style');css.textContent=`
 .sd-empty{background:#05131D;border:2px dashed #6C6E68;border-radius:8px;padding:12px;font-size:14px;line-height:1.45;margin:8px 0;color:#EDEEEC}
 .sd-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .sd-links .btn,.btn.sd-link{margin-top:8px}
+details.cx-src{margin:16px 0 8px;background:#05131D;border:2px solid #6C6E68;border-radius:8px;padding:0;max-width:100%}
+details.cx-src>summary{cursor:pointer;list-style:none;font-weight:800;color:#F2CD37;font-size:14px;letter-spacing:.2px;padding:8px 12px;display:flex;align-items:center;gap:8px}
+details.cx-src>summary::-webkit-details-marker{display:none}
+details.cx-src>summary::before{content:"";width:0;height:0;border-left:7px solid #F2CD37;border-top:5px solid transparent;border-bottom:5px solid transparent;transition:transform .15s;flex:0 0 auto}
+details.cx-src[open]>summary::before{transform:rotate(90deg)}
+details.cx-src>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+details.cx-src ul.cx-note{margin:0;padding:8px 12px 12px;border-top:1px solid #2B3D4A}
+details.cx-src[open]{border-color:#F2CD37}
 `;document.head.appendChild(css);
 
-if(typeof window!=='undefined')window.StudDetail={figIds:idsOf,figIdsHTML,catalogItems,catalogChipsHTML,itemPoints,enhanceModal,historyHTML,modalInfo};
+if(typeof window!=='undefined')window.StudDetail={figIds:idsOf,figIdsHTML,catalogItems,catalogChipsHTML,itemPoints,enhanceModal,historyHTML,modalInfo,usePrices:useP,useCommunity:useC,figAliases,saveFigCheckpoints};
 })();
