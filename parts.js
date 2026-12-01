@@ -234,12 +234,15 @@ function mount(slot,kind,id,getCond,onChange,opts){opts=opts||{};
   const groups=()=>{const g=new Map();for(const o of M.lines){const key=o.fig?'Minifigs':o.sheet?'Extras':grp==='color'?o.col.n:o.grp;if(!g.has(key))g.set(key,{c:(o.sheet||o.fig)?null:(grp==='color'?o.col:null),L:[]});g.get(key).L.push(o);}
     const arr=[...g.entries()];arr.sort((a,b)=>(b[0]==='Minifigs')-(a[0]==='Minifigs')||(a[0]==='Extras')-(b[0]==='Extras')||b[1].L.length-a[1].L.length||a[0].localeCompare(b[0]));return arr;};
   const paintList=()=>{
-    const r=rec(kind,id),c=cond();let html='',shown=0;
-    for(const [name,g] of groups()){
-      const rows=g.L.filter(o=>!onlyMiss||(!o.sheet&&have(r,o,c)<o.q&&!(o.fig&&!(r&&r.ps&&!r.fq))));if(!rows.length)continue;shown+=rows.length;
-      html+=`<section class="pl-g"><h5>${g.c?swatch(g.c):''}${H(name)} <span>${rows.length}</span>${name==='Extras'?'<em class="pl-exn">Not counted as missing. Tick if you still have it.</em>':''}</h5>${rows.map(o=>rowHTML(o,have(r,o,c),!!(r&&r.sa&&r.sa[o.k]))).join('')}</section>`;
-    }
-    el.querySelector('.pl-list').innerHTML=html||`<p class="pl-empty">${onlyMiss?'Nothing missing. This one is complete.':'No parts listed.'}</p>`;
+    const go=()=>{
+      const r=rec(kind,id),c=cond();let html='',shown=0;
+      for(const [name,g] of groups()){
+        const rows=g.L.filter(o=>!onlyMiss||(!o.sheet&&have(r,o,c)<o.q&&!(o.fig&&!(r&&r.ps&&!r.fq))));if(!rows.length)continue;shown+=rows.length;
+        html+=`<section class="pl-g"><h5>${g.c?swatch(g.c):''}${H(name)} <span>${rows.length}</span>${name==='Extras'?'<em class="pl-exn">Not counted as missing. Tick if you still have it.</em>':''}</h5>${rows.map(o=>rowHTML(o,have(r,o,c),!!(r&&r.sa&&r.sa[o.k]))).join('')}</section>`;
+      }
+      el.querySelector('.pl-list').innerHTML=html||`<p class="pl-empty">${onlyMiss?'Nothing missing. This one is complete.':'No parts listed.'}</p>`;
+    };
+    if(window.StudCollEdit&&StudCollEdit.holdScroll)StudCollEdit.holdScroll(go);else go();
   };
   const changed=figs=>{const go=()=>{storeSummary(kind,id,M,cond());paintHead();try{if(window.StudCollEdit&&StudCollEdit.syncUsedCond)StudCollEdit.syncUsedCond(kind,id);}catch(e){}onChange&&onChange({figs:!!figs});if(opts.onDirty)opts.onDirty();};if(window.StudCollEdit&&StudCollEdit.holdScroll)StudCollEdit.holdScroll(go);else go();};
   const setHave=(o,n)=>{const r=ensure(kind,id,cond());r.h[o.k]=Math.max(0,Math.min(o.q,n));if(!o.fig)r.ps=1;else delete r.fq;

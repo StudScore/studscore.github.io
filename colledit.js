@@ -474,6 +474,7 @@ const css=document.createElement('style');css.setAttribute('data-ss','colledit')
 #ce-save-ov button{pointer-events:auto;margin:0;min-height:44px;width:min(100%,420px);justify-content:center;font-size:16px}
 #ce-save-ov button[disabled]{filter:none;background:#A5CA18;box-shadow:inset 0 3px 0 rgba(255,255,255,.35),inset 0 -3px 0 #6A8A10}
 #setmodal:has(.ce-edit) .mscroll,#setmodal.ce-save-open .mscroll{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+#setmodal .mscroll,.pl-list{overflow-anchor:none}
 #setmodal.ce-save-open .ce-go>[data-save]{display:none}
 #setmodal.ce-save-open .ce-go>.ce-save-ph{display:block;flex:0 0 auto;width:var(--ce-save-w,5.5em);height:var(--ce-save-h,44px);margin:0;visibility:hidden;pointer-events:none;overflow:hidden}
 .ce-save-ph{display:none}
@@ -506,7 +507,7 @@ function toast(msg){let t=document.getElementById('ce-toast');if(!t){t=document.
 // Keep the page and any open modal/sheet exactly where they were across a save or redraw.
 // Anchor to the element that was in view (by a stable selector when we have one), not only
 // raw scrollTop, so a stamp or a "You own" line changing height above the viewport does not jump.
-let holdDepth=0,holdSnap=null,holdRaf=0,liveSnap=null;
+let holdDepth=0,holdSnap=null,holdRaf=0,liveSnap=null,holdT=[];
 function isRootScroll(el){const r=document.scrollingElement||document.documentElement;return el===r||el===document.documentElement||el===document.body;}
 function scrollRoots(){
   const out=[],seen=new Set();
@@ -539,23 +540,40 @@ function scrolledBy(el,sc){
   }
   return true;
 }
+function isPinned(el){
+  if(!el||el.nodeType!==1)return false;
+  try{const p=getComputedStyle(el).position;if(p==='sticky'||p==='fixed')return true;}catch(e){}
+  return false;
+}
 function pickAnchor(sc){
   // While a popup is open the page is locked (body overflow:hidden). Do not retarget
   // window scroll from elements inside the modal — that is what jumped the board.
   if(isRootScroll(sc)&&document.body.classList.contains('ss-popup-open'))return {el:sc,y:sc.scrollTop,lockY:sc.scrollTop};
   const vt=viewTopOf(sc),vb=viewBotOf(sc);
-  const nodes=sc.querySelectorAll('.pl-r,.setcard,.figcard,.ce-edit,.pl-head,.ce-miss>summary,.ce-eh,.imgtile,.mbody p,.mbody h3,img');
-  let best=null,score=1e9;
-  for(const el of nodes){
-    if(!scrolledBy(el,sc))continue;
-    const r=el.getBoundingClientRect();if(r.height<2||r.width<2)continue;if(r.bottom<=vt+1||r.top>=vb-1)continue;const d=Math.abs(r.top-vt);if(d<score){score=d;best=el;}
-  }
-  const rec=best?anchorSel(best,sc):null;
-  return {el:sc,y:sc.scrollTop,anchor:best,rel:best?best.getBoundingClientRect().top-vt:0,sel:rec&&rec.sel,scope:rec&&rec.scope};
+  // Prefer in-flow part/set/fig rows. Never use a sticky head: .pl-head stays pinned at the
+  // top once you are mid-list, so it cannot tell us that the rows underneath moved.
+  const prefer=sc.querySelectorAll('.pl-r,.setcard,.figcard');
+  const fallback=sc.querySelectorAll('.ce-edit,.ce-eh,.imgtile,.mbody p,.mbody h3');
+  let best=null,score=1e9,fromRow=false;
+  const consider=(el,rowish)=>{
+    if(!scrolledBy(el,sc)||isPinned(el))return;
+    const r=el.getBoundingClientRect();if(r.height<2||r.width<2)return;if(r.bottom<=vt+1||r.top>=vb-1)return;
+    const d=Math.abs(r.top-vt);
+    if(rowish&&!fromRow){fromRow=true;score=d;best=el;return;}
+    if(!rowish&&fromRow)return;
+    if(d<score){score=d;best=el;}
+  };
+  for(const el of prefer)consider(el,true);
+  if(!best)for(const el of fallback)consider(el,false);
+  const row=best&&best.closest&&(best.closest('.pl-r[data-k]')||best.closest('.setcard[data-num]')||best.closest('.figcard[data-id]'));
+  const a=row||best;
+  const rec=a?anchorSel(a,sc):null;
+  return {el:sc,y:sc.scrollTop,anchor:a,rel:a?a.getBoundingClientRect().top-vt:0,sel:rec&&rec.sel,scope:rec&&rec.scope,k:a&&a.getAttribute&&a.getAttribute('data-k')||null};
 }
 function resolveAnchor(s){
-  if(s.sel){try{const r=(s.scope&&s.scope.nodeType===1&&s.scope.isConnected)?s.scope:document;const el=r.querySelector(s.sel);if(el)return el;}catch(e){}}
-  if(s.anchor&&s.anchor.isConnected)return s.anchor;
+  if(s.sel){try{const r=(s.scope&&s.scope.nodeType===1&&s.scope.isConnected)?s.scope:document;const el=r.querySelector(s.sel);if(el&&!isPinned(el))return el;}catch(e){}}
+  if(s.k){try{const r=(s.scope&&s.scope.nodeType===1&&s.scope.isConnected)?s.scope:document;const el=r.querySelector('.pl-r[data-k="'+CSS.escape(s.k)+'"]');if(el)return el;}catch(e){}}
+  if(s.anchor&&s.anchor.isConnected&&!isPinned(s.anchor))return s.anchor;
   return null;
 }
 function restoreSnap(snap){
@@ -568,19 +586,26 @@ function restoreSnap(snap){
     else s.el.scrollTop=s.y;
   }
 }
+function clearHoldT(){if(holdRaf)cancelAnimationFrame(holdRaf);holdRaf=0;holdT.forEach(clearTimeout);holdT=[];}
+function scheduleRestore(snap){
+  restoreSnap(snap);liveSnap=snap;
+  const again=()=>restoreSnap(snap);
+  if(typeof requestAnimationFrame==='function'){
+    holdRaf=requestAnimationFrame(()=>{restoreSnap(snap);
+      holdRaf=requestAnimationFrame(()=>{restoreSnap(snap);
+        holdRaf=requestAnimationFrame(again);});});
+  }else holdT.push(setTimeout(again,0));
+  // Long lists (200+ rows) finish layout after the first frames, especially on a phone.
+  holdT.push(setTimeout(again,50),setTimeout(again,120));
+}
 function holdScroll(fn){
   const outer=!holdDepth;
-  if(outer){holdSnap=scrollRoots().map(pickAnchor);if(holdRaf)cancelAnimationFrame(holdRaf);holdRaf=0;}
+  if(outer){holdSnap=scrollRoots().map(pickAnchor);clearHoldT();}
   holdDepth++;
   let out;
-  try{out=fn();}catch(e){holdDepth--;if(!holdDepth){restoreSnap(holdSnap);holdSnap=null;}throw e;}
+  try{out=fn();}catch(e){holdDepth--;if(!holdDepth){scheduleRestore(holdSnap);holdSnap=null;}throw e;}
   holdDepth--;
-  if(!holdDepth){
-    const snap=holdSnap;holdSnap=null;restoreSnap(snap);liveSnap=snap;
-    const again=()=>restoreSnap(snap);
-    if(typeof requestAnimationFrame==='function'){holdRaf=requestAnimationFrame(()=>{restoreSnap(snap);holdRaf=requestAnimationFrame(again);});}
-    else setTimeout(again,0);
-  }
+  if(!holdDepth){const snap=holdSnap;holdSnap=null;scheduleRestore(snap);}
   return out;
 }
 
