@@ -453,6 +453,10 @@ const css=document.createElement('style');css.setAttribute('data-ss','colledit')
 .ce-row .ce-t{flex:1;min-width:0;font-size:13px;line-height:1.3}
 .ce-row .ce-t b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ce-own{font-size:11px;font-weight:800;color:#05131D;background:#A5CA18;border-radius:3px;padding:1px 5px;margin-left:4px}
+.ce-row-wish{flex:0 0 auto;margin:0;padding:6px 8px;font-size:11px;font-weight:800;line-height:1.2;background:#0A3463;color:#F2CD37;border:2px solid #F2CD37;border-radius:6px;white-space:nowrap;cursor:pointer;align-self:center}
+#ce-add-bg .ce-wish-choice{margin-top:2px;width:100%}
+#ce-add-bg .ce-wish-choice button{flex:1 1 100%;min-width:0;background:#0A3463;color:#F2CD37;border-color:#F2CD37}
+#ce-add-bg .ce-wish-choice button small{color:#F2F3F2;opacity:.95}
 .ce-pick{padding:0 14px 14px;overflow-y:auto}
 .ce-pick .ce-big{display:flex;gap:12px;align-items:center;margin-bottom:10px}
 .ce-pick .ce-big img{width:110px;height:84px;object-fit:contain;background:#E3E6E8;border-radius:8px}
@@ -703,6 +707,18 @@ function closeSheet(id){const bg=document.getElementById(id);if(!bg)return;docum
   if(!document.getElementById('setmodal'))document.body.classList.remove('ss-popup-open');}
 
 // ---------- Add sheet ----------
+function offerFromAdd(kind,cid,qty){
+  if(!cid)return;
+  const isSet=kind==='set';
+  const bl=isSet?null:blOf(cid);
+  const name=isSet?((SETS[cid]&&SETS[cid][0])||cid):(FIGNAMES[cid]||cid);
+  const img=isSet?setImg(cid):fImg(bl||cid);
+  closeSheet('ce-add-bg');
+  try{
+    if(window.StudWish&&typeof StudWish.offer==='function')StudWish.offer({kind,id:cid,name,img,qty:Math.max(1,qty||1)});
+    else toast('Wishlists aren’t available');
+  }catch(e){}
+}
 function openAdd(kind){
   if(isDemo())return;
   const bg=sheet('ce-add-bg','Add to my collection',`<div class="ce-head">${ICON_BRICK}<h2>Add to my collection</h2></div>
@@ -721,11 +737,16 @@ function openAdd(kind){
     if(!ids.length){res.innerHTML=`<p class="ce-empty">No ${kind==='set'?'sets':'minifigs'} match "${H(v)}".</p>`;return;}
     res.innerHTML=ids.map(id=>{
       if(kind==='set'){const d=SETS[id],own=curQty('set',id);
-        return `<div class="ce-row" role="button" tabindex="0" data-id="${H(id)}"><img loading="lazy" alt="" src="${setImg(id)}" onerror="this.outerHTML='<div class=&quot;ce-noimg&quot;></div>'"><div class="ce-t"><b>${H(d[0])}</b>${H(sn(id))} · ${d[1]} · ${(+d[3]).toLocaleString()} pcs${own?`<span class="ce-own">Own ×${own}</span>`:''}</div></div>`;}
+        return `<div class="ce-row" role="button" tabindex="0" data-id="${H(id)}"><img loading="lazy" alt="" src="${setImg(id)}" onerror="this.outerHTML='<div class=&quot;ce-noimg&quot;></div>'"><div class="ce-t"><b>${H(d[0])}</b>${H(sn(id))} · ${d[1]} · ${(+d[3]).toLocaleString()} pcs${own?`<span class="ce-own">Own ×${own}</span>`:''}</div><button type="button" class="ce-row-wish" data-ce-wish="${H(id)}" aria-label="Add ${H(d[0])} to a wishlist">Wishlist</button></div>`;}
       const bl=blOf(id),key=figKeyFor(id),own=figTotal(key),y=figYear(id);
-      return `<div class="ce-row" role="button" tabindex="0" data-id="${H(id)}"><img loading="lazy" alt="" src="${fImg(bl||id)}" onerror="this.outerHTML='<div class=&quot;ce-noimg&quot;></div>'"><div class="ce-t"><b>${H(FIGNAMES[id])}</b>${H(bl?bl+' · ':'')}${H(id)}${y?' · '+y:''}${own?`<span class="ce-own">Own ×${own}</span>`:''}</div></div>`;
+      return `<div class="ce-row" role="button" tabindex="0" data-id="${H(id)}"><img loading="lazy" alt="" src="${fImg(bl||id)}" onerror="this.outerHTML='<div class=&quot;ce-noimg&quot;></div>'"><div class="ce-t"><b>${H(FIGNAMES[id])}</b>${H(bl?bl+' · ':'')}${H(id)}${y?' · '+y:''}${own?`<span class="ce-own">Own ×${own}</span>`:''}</div><button type="button" class="ce-row-wish" data-ce-wish="${H(id)}" aria-label="Add ${H(FIGNAMES[id]||id)} to a wishlist">Wishlist</button></div>`;
     }).join('');
-    res.querySelectorAll('.ce-row').forEach(r=>{r.onclick=()=>choose(r.dataset.id);r.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();choose(r.dataset.id);}};});
+    res.querySelectorAll('.ce-row').forEach(r=>{
+      r.onclick=()=>choose(r.dataset.id);
+      r.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();choose(r.dataset.id);}};
+      const w=r.querySelector('[data-ce-wish]');
+      if(w)w.onclick=ev=>{ev.preventDefault();ev.stopPropagation();offerFromAdd(kind,r.dataset.id,1);};
+    });
   }
   function choose(cid){
     const isSet=kind==='set',key=isSet?cid:figKeyFor(cid),bl=isSet?null:blOf(cid);
@@ -735,10 +756,13 @@ function openAdd(kind){
     res.hidden=true;pick.hidden=false;
     const paint=()=>{pick.innerHTML=`<div class="ce-big"><img alt="" src="${isSet?setImg(cid):fImg(bl||cid)}" onerror="this.style.visibility='hidden'"><div><b style="font-size:16px">${H(name)}</b><div class="muted small">${sub}</div>${tot?`<div class="small" style="margin-top:4px">You own ×${tot} now${isSet?'':`: ${tot-have} from sets, ${have} loose`}</div>`:''}</div></div>
 <div class="ce-lbl">Condition</div><div class="ce-conds">${condButtonsHTML(kind,cond,true)}</div>
+<div class="ce-lbl">Or</div><div class="ce-conds ce-wish-choice"><button type="button" data-wish="1">Add to wishlist<small>Adds to a chosen or new wishlist, not to your collection</small></button></div>
 <div class="ce-lbl">How many to add${isSet?'':' (loose)'}</div><div class="ce-step"><button type="button" data-s="-1" aria-label="One less">−</button><output>${qty}</output><button type="button" data-s="1" aria-label="One more">+</button></div>
-${tot?`<div class="muted small" style="margin-top:6px">You'll own ×${tot+qty} after adding${isSet?'':' (adds loose copies)'}.</div>`:''}
+${tot?`<div class="muted small" style="margin-top:6px">You'll own ×${tot+qty} after adding${isSet?'':' (adds loose copies)'}. Add to wishlist does not count as owned.</div>`:''}
 <div class="ce-go"><button type="button" class="ce-add" data-go="1">${isSet?ICON_BRICK:ICON_FIG}Add to my ${isSet?'sets':'minifigs'}</button><button type="button" class="ce-ghost" data-back="1">Back to results</button></div>`;
-      pick.querySelectorAll('.ce-conds button').forEach(x=>x.onclick=()=>{cond=x.dataset.c;paint();});
+      pick.querySelectorAll('.ce-conds button:not([data-wish])').forEach(x=>x.onclick=()=>{cond=x.dataset.c;paint();});
+      const wishBtn=pick.querySelector('[data-wish]');
+      if(wishBtn)wishBtn.onclick=()=>offerFromAdd(kind,cid,qty);
       pick.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{qty=Math.max(1,Math.min(99,qty+(+x.dataset.s)));paint();});
       pick.querySelector('[data-back]').onclick=()=>{pick.hidden=true;res.hidden=false;q.focus();};
       pick.querySelector('[data-go]').onclick=()=>{

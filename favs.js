@@ -352,15 +352,17 @@ function missingFigRows(){
 function paintMissing(box){
   const data=missingFigs();
   if(!data.sets.length){
-    box.innerHTML='<p class="ff-empty muted">No missing minifigs right now. They show here once a set\'s Parts checklist is Incomplete or marked No figs, for minifigs not yet ticked as owned in that set.</p>';
+    box.innerHTML='<p class="ff-empty muted">No missing minifigs right now. They show here, and on the live Missing figs list in Wishlists, once a set\'s Parts checklist is Incomplete or marked No figs, for minifigs not yet ticked as owned in that set.</p>';
     return;
   }
   box.innerHTML=data.sets.map(s=>{
     const st=s.state==='no-figs'?'No figs':'Incomplete';
     const img=typeof encodeURIComponent==='function'?`https://cdn.rebrickable.com/media/sets/${encodeURIComponent(s.set)}.jpg`:'';
     return `<section class="ff-sg" data-set="${H(s.set)}">
-<button type="button" class="ff-shead" data-ff-open="${H(s.set)}"><img alt="" src="${H(img)}" onerror="this.style.visibility='hidden'"><span class="ff-sn"><b>${H(s.name)}</b><small>${H(s.set.replace(/-1$/,''))} · ${H(st)} · ${s.missing} missing</small></span></button>
-<ul class="ff-fl">${s.figs.map(f=>`<li class="ff-fig" data-fig="${H(f.id)}"><img alt="" src="${H(f.img)}" onerror="this.style.visibility='hidden'"><span class="ff-fn"><b>${H(f.name)}</b><small>${H(f.id)}${f.missing>1?` · ×${f.missing} missing`:' · missing'}${f.need>1?` (${f.have} of ${f.need})`:''}</small></span></li>`).join('')}</ul>
+<div class="ff-srow"><button type="button" class="ff-shead" data-ff-open="${H(s.set)}"><img alt="" src="${H(img)}" onerror="this.style.visibility='hidden'"><span class="ff-sn"><b>${H(s.name)}</b><small>${H(s.set.replace(/-1$/,''))} · ${H(st)} · ${s.missing} missing</small></span></button>
+<button type="button" class="ff-wl" data-wl-offer-set="${H(s.set)}" data-wl-name="${H(s.name)}" data-wl-img="${H(img)}">Wishlist</button></div>
+<ul class="ff-fl">${s.figs.map(f=>`<li class="ff-fig" data-fig="${H(f.id)}"><img alt="" src="${H(f.img)}" onerror="this.style.visibility='hidden'"><span class="ff-fn"><b>${H(f.name)}</b><small>${H(f.id)}${f.missing>1?` · ×${f.missing} missing`:' · missing'}${f.need>1?` (${f.have} of ${f.need})`:''}</small></span>
+<button type="button" class="ff-wl" data-wl-offer-fig="${H(f.id)}" data-wl-name="${H(f.name)}" data-wl-img="${H(f.img)}" data-wl-from="${H(s.set)}" data-wl-qty="${f.missing||1}">Wishlist</button></li>`).join('')}</ul>
 </section>`;
   }).join('');
   box.querySelectorAll('[data-ff-open]').forEach(b=>b.onclick=()=>openSetSafe(b.getAttribute('data-ff-open')));
@@ -466,6 +468,9 @@ css.textContent=`
 .setgroup .ff-thn{min-width:0}
 .ff-miss{margin-top:8px;display:flex;flex-direction:column;gap:12px}
 .ff-sg{background:#1B2A34;border:2px solid #05131D;border-radius:10px;overflow:hidden}
+.ff-srow{display:flex;align-items:stretch;background:#0A3463;border-bottom:2px solid #05131D;gap:0}
+.ff-srow .ff-shead{flex:1;min-width:0;border-bottom:0}
+.ff-srow .ff-wl{align-self:center;margin:0 8px 0 0;flex:0 0 auto}
 .ff-shead{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#0A3463;color:#F2F3F2;border:0;border-bottom:2px solid #05131D;padding:8px 10px;margin:0;cursor:pointer;min-height:52px;border-radius:0}
 .ff-shead img{width:44px;height:44px;object-fit:contain;background:#F2F3F2;border-radius:6px;border:1.5px solid #05131D;flex:0 0 auto}
 .ff-sn{min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -474,7 +479,8 @@ css.textContent=`
 .ff-fl{list-style:none;margin:0;padding:6px 8px 8px;display:flex;flex-direction:column;gap:6px}
 .ff-fig{display:flex;align-items:center;gap:10px;background:#3A3D40;border:1.5px solid #05131D;border-radius:8px;padding:6px}
 .ff-fig img{width:48px;height:48px;object-fit:contain;background:#F2F3F2;border-radius:6px;flex:0 0 auto}
-.ff-fn{min-width:0;display:flex;flex-direction:column;gap:2px}
+.ff-fn{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.ff-wl{margin:0;padding:6px 8px;font-size:11px;font-weight:800;background:#F2CD37;color:#05131D;border:2px solid #05131D;border-radius:6px;white-space:nowrap;cursor:pointer;min-height:36px}
 .ff-fn b{font-size:13px;overflow-wrap:anywhere;color:#F2F3F2}
 .ff-empty{padding:8px 2px}
 @media (min-width:800px){

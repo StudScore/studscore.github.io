@@ -1,16 +1,20 @@
-// wishlists.js: Wishlists tab, live Missing parts list, add-to-wishlist hooks, and
-// set-popup Instructions links (batch 2 part two). Stored in localStorage studWishlists.
+// wishlists.js: Wishlists tab, live Missing parts and Missing figs lists,
+// add-to-wishlist hooks (sets, figs, parts), catalog Add a set / Add a minifig, and
+// set-popup Instructions links. Stored in localStorage studWishlists
+// (user lists only; auto lists are built live and are not written into backups).
 // Included in backups (backup.js KEYS) and Start-fresh (FRESH.all.keys).
 // Does not edit collection.js or lore.js. Does not re-host or proxy LEGO PDFs.
 (function(){
 'use strict';
 const LS='studWishlists';
 const AUTO='missing-parts';
+const AUTO_FIGS='missing-figs';
 const UNDO_MS=8000;
+let preferList=null;
 const H=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function nid(p){return (p||'wl')+'_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
-function empty(){return {v:1,lists:[],order:[],autoGroup:'set'};}
+function empty(){return {v:1,lists:[],order:[],autoGroup:'set',autoFigGroup:'set'};}
 function load(){
   try{
     const o=JSON.parse(localStorage.getItem(LS)||'null');
@@ -21,11 +25,12 @@ function load(){
       if(id&&id!==AUTO&&!seen.has(id)&&lists.some(l=>l.id===id)){seen.add(id);order.push(id);}
     });
     const autoGroup=/^(set|theme|none)$/.test(o.autoGroup)?o.autoGroup:'set';
-    return {v:1,lists,order,autoGroup};
+    const autoFigGroup=/^(set|theme|none)$/.test(o.autoFigGroup)?o.autoFigGroup:'set';
+    return {v:1,lists,order,autoGroup,autoFigGroup};
   }catch(e){return empty();}
 }
 function normList(l){
-  if(!l||typeof l!=='object'||!l.id||l.id===AUTO||l.auto)return null;
+  if(!l||typeof l!=='object'||!l.id||l.id===AUTO||l.id===AUTO_FIGS||l.auto)return null;
   const items=Array.isArray(l.items)?l.items.map(normItem).filter(Boolean):[];
   return {id:String(l.id),name:String(l.name||'Wishlist').slice(0,80),group:/^(set|theme|none)$/.test(l.group)?l.group:'set',items,created:+l.created||Date.now(),updated:+l.updated||Date.now()};
 }
@@ -38,7 +43,9 @@ function normItem(it){
 }
 function save(){try{localStorage.setItem(LS,JSON.stringify(DATA));}catch(e){}}
 let DATA=load();
-let sel=AUTO,missRows=[],missLoading=false,missErr='',undoT=0,undoFn=null,undoEl=null;
+let sel=AUTO,missRows=[],missFigRows=[],missLoading=false,missErr='',undoT=0,undoFn=null,undoEl=null;
+function isAuto(id){return id===AUTO||id===AUTO_FIGS;}
+function wishOpen(){const t=document.getElementById('tab-wish');return !!(t&&!t.hidden);}
 
 function listById(id){return DATA.lists.find(l=>l.id===id)||null;}
 function setNameOf(num){
@@ -74,6 +81,10 @@ function itemSet(it){
 function itemImg(it){
   if(it.img)return it.img;
   if(it.kind==='set')return 'https://cdn.rebrickable.com/media/sets/'+encodeURIComponent(it.id)+'.jpg';
+  if(it.kind==='fig'){
+    try{if(typeof figImg==='function')return figImg(it.id);}catch(e){}
+    return /^fig-/i.test(it.id)?'https://cdn.rebrickable.com/media/sets/'+encodeURIComponent(it.id)+'.jpg':'https://img.bricklink.com/ItemImage/MN/0/'+encodeURIComponent(it.id)+'.png';
+  }
   return '';
 }
 function itemLabel(it){
@@ -162,10 +173,15 @@ function removeItems(listId,iids,many){
   }else go();
 }
 
-function groupMode(id){return id===AUTO?(DATA.autoGroup||'set'):((listById(id)||{}).group||'set');}
+function groupMode(id){
+  if(id===AUTO)return DATA.autoGroup||'set';
+  if(id===AUTO_FIGS)return DATA.autoFigGroup||'set';
+  return (listById(id)||{}).group||'set';
+}
 function setGroup(id,g){
   if(!/^(set|theme|none)$/.test(g))return;
   if(id===AUTO)DATA.autoGroup=g;
+  else if(id===AUTO_FIGS)DATA.autoFigGroup=g;
   else{const l=listById(id);if(!l)return;l.group=g;l.updated=Date.now();}
   save();paint();
 }
@@ -214,20 +230,54 @@ function copyMissingTo(listId,name){
   sel=l.id;save();paint();return l;
 }
 function addMissingFigsTo(listId,name){
-  const F=window.StudFavs;if(!F||!F.missingFigs)return null;
-  const data=F.missingFigs();
-  const items=[];
-  (data&&data.sets||[]).forEach(s=>{
-    (s.figs||[]).forEach(f=>{
-      const q=Math.max(1,f.missing|0);if(!q)return;
-      items.push({kind:'fig',id:f.id,name:f.name||f.id,img:f.img||'',qty:q,from:s.set||''});
-    });
-  });
+  // Kept for compatibility; the UI no longer offers this button. Auto Missing figs is live.
+  const items=buildMissingFigs();
   if(!items.length)return {empty:true};
   let l=listId?listById(listId):null;
   if(!l)l=createList(name||('Missing figs — '+new Date().toLocaleDateString()),items);
   else addItems(l.id,items);
   sel=l.id;save();paint();return l;
+}
+function buildMissingFigs(){
+  const F=window.StudFavs;if(!F||!F.missingFigRows)return [];
+  let rows=[];try{rows=F.missingFigRows()||[];}catch(e){return [];}
+  return rows.map(r=>normItem({kind:'fig',id:r.id,name:r.name||r.id,img:r.img||'',qty:Math.max(1,r.missing|0),from:r.set||''})).filter(Boolean);
+}
+function refreshFigMissing(){missFigRows=buildMissingFigs();return missFigRows;}
+function copyMissingFigsTo(listId,name){
+  const items=missFigRows.map(it=>({...it,iid:nid('it')}));
+  if(!items.length)return null;
+  let l=listId?listById(listId):null;
+  if(!l)l=createList(name||('Missing figs — '+new Date().toLocaleDateString()),items);
+  else addItems(l.id,items);
+  sel=l.id;save();paint();return l;
+}
+function lookupSet(raw){
+  const s=String(raw||'').trim();if(!s)return null;
+  try{
+    if(typeof SETS==='undefined'||!SETS)return null;
+    const cands=[];
+    if(SETS[s])cands.push(s);
+    if(!/-\d+$/.test(s)){const k=s+'-1';if(SETS[k])cands.push(k);}
+    const id=cands[0];if(!id)return null;
+    return {id,name:SETS[id][0]||id,img:'https://cdn.rebrickable.com/media/sets/'+encodeURIComponent(id)+'.jpg'};
+  }catch(e){return null;}
+}
+function addSetToList(listId,raw){
+  const l=listById(listId);if(!l)return {err:'nolist'};
+  const found=lookupSet(raw);
+  if(!found)return {err:'notfound'};
+  addItems(l.id,[{kind:'set',id:found.id,name:found.name,img:found.img,qty:1}]);
+  paint();
+  try{if(window.StudCollEdit&&StudCollEdit.toast)StudCollEdit.toast('Added '+found.name+' to “'+l.name+'”');}catch(e){}
+  return {ok:true,set:found,list:l};
+}
+function openCatalogAdd(kind,listId){
+  preferList=listId&&!isAuto(listId)?listId:null;
+  try{
+    if(window.StudCollEdit&&typeof StudCollEdit.openAdd==='function')StudCollEdit.openAdd(kind||'set');
+    else preferList=null;
+  }catch(e){preferList=null;}
 }
 
 function groupItems(items,mode){
@@ -269,10 +319,12 @@ function promptSheet(title,body,value,goLabel,onGo){
 }
 
 function offer(item){
+  const pref=(item&&item.listId)||preferList;
+  preferList=null;
   item=normItem(item);if(!item)return;
   const lists=DATA.lists.slice();
   const bg=document.createElement('div');bg.id='wl-offer';bg.className='pl-askbg';
-  const opts=lists.map(l=>`<option value="${H(l.id)}">${H(l.name)}</option>`).join('');
+  const opts=lists.map(l=>`<option value="${H(l.id)}"${pref&&l.id===pref?' selected':''}>${H(l.name)}</option>`).join('');
   bg.innerHTML=`<div class="pl-ask wl-offer" role="dialog" aria-modal="true" aria-labelledby="wl-off-t">
 <h2 id="wl-off-t">Add to wishlist</h2>
 <p>${H(itemLabel(item))}</p>
@@ -287,8 +339,9 @@ function offer(item){
 <div class="pl-ask-go"><button type="button" class="pl-btn pl-ask-yes">Add</button><button type="button" class="pl-btn pl-ask-no">Cancel</button></div></div>`;
   document.body.appendChild(bg);
   const selEl=bg.querySelector('#wl-off-list');
+  if(pref&&[...selEl.options].some(o=>o.value===pref))selEl.value=pref;
   const toggle=()=>{const n=selEl.value==='__new__';bg.querySelectorAll('.wl-newlab').forEach(el=>{if(el.tagName==='INPUT')el.hidden=!n;else el.hidden=!n;});};
-  selEl.onchange=toggle;
+  selEl.onchange=toggle;toggle();
   const no=()=>bg.remove();
   bg.querySelector('.pl-ask-no').onclick=no;
   bg.addEventListener('click',e=>{if(e.target===bg)no();});
@@ -364,11 +417,13 @@ function enhancePopup(modal){
 
 function paint(skipMiss){
   const box=document.getElementById('wishbox');if(!box)return;
-  if(sel!==AUTO&&!listById(sel))sel=AUTO;
+  if(!isAuto(sel)&&!listById(sel))sel=AUTO;
+  if(sel===AUTO_FIGS)refreshFigMissing();
   const mode=groupMode(sel);
   const lists=DATA.order.map(listById).filter(Boolean);
   const nav=`<div class="wl-nav" role="list">
 <button type="button" class="wl-navi${sel===AUTO?' on':''}" data-wl-sel="${AUTO}" role="listitem" aria-current="${sel===AUTO?'true':'false'}"><span class="wl-navn">Missing parts</span><small>Live · read-only</small></button>
+<button type="button" class="wl-navi${sel===AUTO_FIGS?' on':''}" data-wl-sel="${AUTO_FIGS}" role="listitem" aria-current="${sel===AUTO_FIGS?'true':'false'}"><span class="wl-navn">Missing figs</span><small>Live · read-only</small></button>
 ${lists.map((l,i)=>`<div class="wl-navrow${sel===l.id?' on':''}" role="listitem">
 <button type="button" class="wl-navi${sel===l.id?' on':''}" data-wl-sel="${H(l.id)}" aria-current="${sel===l.id?'true':'false'}"><span class="wl-navn">${H(l.name)}</span><small>${l.items.length} item${l.items.length===1?'':'s'}</small></button>
 <span class="wl-ord"><button type="button" data-wl-up="${H(l.id)}" ${i===0?'disabled':''} aria-label="Move “${H(l.name)}” up">↑</button><button type="button" data-wl-dn="${H(l.id)}" ${i===lists.length-1?'disabled':''} aria-label="Move “${H(l.name)}” down">↓</button></span>
@@ -382,6 +437,10 @@ ${lists.map((l,i)=>`<div class="wl-navrow${sel===l.id?' on':''}" role="listitem"
     if(missLoading)sub='Loading inventories for sets that still need parts…';
     else if(missErr)sub=missErr;
     else if(!items.length)sub='No missing parts right now. Start a parts checklist on a set and leave some parts unchecked, and they will show up here.';
+  }else if(sel===AUTO_FIGS){
+    readonly=true;title='Missing figs';items=missFigRows;
+    sub='Built live from sets whose parts checklist is Incomplete or No figs, for minifigs not yet ticked as owned.';
+    if(!items.length)sub='No missing minifigs right now. They show up here once a set’s parts checklist is Incomplete or marked No figs, for minifigs not yet ticked as owned in that set.';
   }else{
     const l=listById(sel);if(l){title=l.name;items=l.items;sub=l.items.length+' item'+(l.items.length===1?'':'s')+'.';}
   }
@@ -393,10 +452,10 @@ ${lists.map((l,i)=>`<div class="wl-navrow${sel===l.id?' on':''}" role="listitem"
 <button type="button" class="wl-chip${mode==='theme'?' on':''}" data-wl-group="theme">Theme</button>
 <button type="button" class="wl-chip${mode==='none'?' on':''}" data-wl-group="none">None</button>
 </div>
-${readonly?`<button type="button" class="wl-btn" data-wl-copy ${items.length?'':'disabled'}>Copy to a wishlist</button>
-<button type="button" class="wl-btn" data-wl-missfigs>Add missing figs</button>`:
-`<button type="button" class="wl-btn" data-wl-ren>Rename</button>
-<button type="button" class="wl-btn" data-wl-missfigs>Add missing figs</button>
+${readonly?`<button type="button" class="wl-btn" data-wl-copy ${items.length?'':'disabled'}>Copy to a wishlist</button>`:
+`<button type="button" class="wl-btn" data-wl-addset>Add a set</button>
+<button type="button" class="wl-btn" data-wl-addfig>Add a minifig</button>
+<button type="button" class="wl-btn" data-wl-ren>Rename</button>
 <button type="button" class="wl-btn danger" data-wl-clear ${items.length?'':'disabled'}>Clear items</button>
 <button type="button" class="wl-btn danger" data-wl-del>Delete list</button>`}
 </div>`;
@@ -417,7 +476,8 @@ ${readonly?`<span class="wl-qtyro">×${it.qty}</span>`:`<div class="wl-q"><butto
 <button type="button" class="wl-rm" data-wl-rm="${H(it.iid)}" aria-label="Remove ${H(it.name||it.id)}">Remove</button>`}
 </li>`;}).join('')}</ul></section>`).join('')||`<p class="wl-empty">${H(sub)}</p>`;
 
-  box.innerHTML=`<header class="wl-head"><h2>Wishlists</h2><p class="muted">${H(sel===AUTO?sub:'Make lists of sets, minifigs, and parts you want. Missing parts is always built live from your checklists.')}</p></header>
+  const intro=isAuto(sel)?sub:'Make lists of sets, minifigs, and parts you want. Missing parts and Missing figs are always built live from your checklists.';
+  box.innerHTML=`<header class="wl-head"><h2>Wishlists</h2><p class="muted">${H(intro)}</p></header>
 <div class="wl-layout">${nav}<div class="wl-main"><div class="wl-mainh"><h3>${H(title)}</h3>${tools}</div>
 ${readonly&&missLoading?'<p class="wl-load">Loading…</p>':''}
 ${sel!==AUTO?`<div class="wl-bulk" hidden><button type="button" class="wl-btn danger" data-wl-rmsel>Remove selected</button></div>`:''}
@@ -441,15 +501,18 @@ function bind(box){
   if(clr)clr.onclick=()=>{const l=listById(sel);if(!l||!l.items.length)return;removeItems(l.id,l.items.map(x=>x.iid),true);};
   const copy=box.querySelector('[data-wl-copy]');
   if(copy)copy.onclick=()=>{
-    if(!missRows.length)return;
-    promptSheet('Copy missing parts','This takes a snapshot of the parts still needed and puts them on a new editable wishlist.','Missing parts','Create list',n=>{copyMissingTo(null,n);});
+    if(sel===AUTO){
+      if(!missRows.length)return;
+      promptSheet('Copy missing parts','This takes a snapshot of the parts still needed and puts them on a new editable wishlist.','Missing parts','Create list',n=>{copyMissingTo(null,n);});
+    }else if(sel===AUTO_FIGS){
+      if(!missFigRows.length)return;
+      promptSheet('Copy missing figs','This takes a snapshot of the minifigs still missing and puts them on a new editable wishlist. It is separate from the live Missing figs list.','Missing figs','Create list',n=>{copyMissingFigsTo(null,n);});
+    }
   };
-  const mf=box.querySelector('[data-wl-missfigs]');
-  if(mf)mf.onclick=()=>{
-    const into=sel===AUTO?null:sel;
-    const r=addMissingFigsTo(into,null);
-    if(r&&r.empty)ask('No missing figs','There are no missing minifigs to add. Start a set’s figs checklist first (or use Missing figs on the Sets tab).','OK',false,()=>{});
-  };
+  const addset=box.querySelector('[data-wl-addset]');
+  if(addset)addset.onclick=()=>openCatalogAdd('set',sel);
+  const addfig=box.querySelector('[data-wl-addfig]');
+  if(addfig)addfig.onclick=()=>openCatalogAdd('fig',sel);
   box.querySelectorAll('[data-wl-d]').forEach(b=>b.onclick=()=>{
     const iid=b.getAttribute('data-wl-d'),d=+b.getAttribute('data-d');
     const l=listById(sel);if(!l)return;
@@ -527,6 +590,7 @@ css.textContent=`
 .wl-inst,.wl-mocs{background:#E4E5E2;box-shadow:inset 0 2px 0 #fff,inset 0 -2px 0 #B0B1AE}
 .wl-lab{display:block;margin:8px 0 4px;font-weight:700;font-size:13px;color:#F2CD37}
 .wl-in{width:100%;box-sizing:border-box;background:#0A1620;color:#F2F3F2;border:2px solid #05131D;border-radius:6px;padding:8px;font:inherit;font-size:15px}
+.wl-thadd{margin:0;padding:5px 8px;font-size:11px;font-weight:800;background:#F2CD37;color:#05131D;border:2px solid #05131D;border-radius:6px;cursor:pointer;min-height:32px}
 @media (max-width:700px){
   .wl-layout{grid-template-columns:1fr}
   .wl-nav{flex-direction:row;flex-wrap:wrap}
@@ -541,7 +605,7 @@ document.head.appendChild(css);
 window.addEventListener('studscore:tab',e=>{if(e.detail&&e.detail.tab==='wish')paint();});
 if(typeof render==='function'){
   const _r=render;
-  render=function(){const r=_r.apply(this,arguments);try{if(document.getElementById('tab-wish')&&!document.getElementById('tab-wish').hidden)paint();}catch(e){}return r;};
+  render=function(){const r=_r.apply(this,arguments);try{if(document.getElementById('tab-wish')&&!document.getElementById('tab-wish').hidden)paint();enhanceThemeMiss();}catch(e){}return r;};
   try{window.render=render;}catch(e){}
 }
 if(typeof openSet==='function'){
@@ -559,16 +623,70 @@ try{
       const bg=n.id==='setmodal'?n:(n.querySelector&&n.querySelector('#setmodal'));
       if(bg)requestAnimationFrame(()=>enhancePopup(bg));
     }
+    requestAnimationFrame(()=>enhanceThemeMiss());
   }).observe(document.documentElement,{childList:true,subtree:true});
 }catch(e){}
 
-function ready(){if(document.getElementById('wishbox'))paint();}
+function offerFromEl(b){
+  if(!b)return;
+  const kind=b.hasAttribute('data-wl-offer-fig')?'fig':'set';
+  const id=b.getAttribute('data-wl-offer-fig')||b.getAttribute('data-wl-offer-set');
+  if(!id)return;
+  const name=b.getAttribute('data-wl-name')||id;
+  const img=b.getAttribute('data-wl-img')||'';
+  const qty=Math.max(1,parseInt(b.getAttribute('data-wl-qty'),10)||1);
+  const from=b.getAttribute('data-wl-from')||'';
+  offer({kind,id,name,img,qty,from});
+}
+function bindOfferClicks(){
+  if(bindOfferClicks._on)return;
+  bindOfferClicks._on=1;
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('[data-wl-offer-set],[data-wl-offer-fig]');
+    if(!b)return;
+    e.preventDefault();e.stopPropagation();
+    offerFromEl(b);
+  },true);
+}
+function enhanceThemeMiss(root){
+  const scope=root&&root.querySelectorAll?root:document;
+  const nodes=[];
+  if(scope.matches&&scope.matches('.cx-th .cx-miss'))nodes.push(scope);
+  try{scope.querySelectorAll('.cx-th .cx-miss').forEach(n=>nodes.push(n));}catch(e){}
+  nodes.forEach(div=>{
+    div.querySelectorAll('button[data-open]:not([data-wl-ready])').forEach(b=>{
+      b.setAttribute('data-wl-ready','1');
+      const id=b.getAttribute('data-open');if(!id)return;
+      let name=id,img='';
+      try{if(typeof SETS!=='undefined'&&SETS[id]){name=SETS[id][0]||id;img='https://cdn.rebrickable.com/media/sets/'+encodeURIComponent(id)+'.jpg';}}catch(e){}
+      const w=document.createElement('button');
+      w.type='button';w.className='wl-thadd';
+      w.setAttribute('data-wl-offer-set',id);
+      w.setAttribute('data-wl-name',name);
+      if(img)w.setAttribute('data-wl-img',img);
+      w.setAttribute('aria-label','Add '+name+' to a wishlist');
+      w.textContent='Wishlist';
+      b.insertAdjacentElement('afterend',w);
+    });
+  });
+}
+
+function hookLive(){
+  try{
+    if(window.StudCollEdit&&typeof StudCollEdit.decorate==='function'&&!StudCollEdit.decorate._wl){
+      const _d=StudCollEdit.decorate;
+      const w=function(){const r=_d.apply(this,arguments);try{if(wishOpen()&&sel===AUTO_FIGS){refreshFigMissing();paint(true);}}catch(e){}return r;};
+      w._wl=1;StudCollEdit.decorate=w;
+    }
+  }catch(e){}
+}
+function ready(){bindOfferClicks();hookLive();enhanceThemeMiss();if(document.getElementById('wishbox'))paint();}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready);else ready();
 
 window.StudWish={
   get:()=>JSON.parse(JSON.stringify(DATA)),
-  set:(o)=>{DATA=load();if(o&&typeof o==='object'){DATA=Object.assign(empty(),{lists:(o.lists||[]).map(normList).filter(Boolean),order:Array.isArray(o.order)?o.order.filter(Boolean):[],autoGroup:/^(set|theme|none)$/.test(o.autoGroup)?o.autoGroup:'set'});}save();paint();},
-  offer,addItems,createList,deleteList,renameList,moveList,removeItems,setItem,copyMissingTo,addMissingFigsTo,refreshMissing,paint,enhancePopup,instUrls,AUTO,KEY:LS,
-  missingRows:()=>missRows.slice(),select:(id)=>{sel=id||AUTO;paint();},selected:()=>sel
+  set:(o)=>{DATA=load();if(o&&typeof o==='object'){DATA=Object.assign(empty(),{lists:(o.lists||[]).map(normList).filter(Boolean),order:Array.isArray(o.order)?o.order.filter(Boolean):[],autoGroup:/^(set|theme|none)$/.test(o.autoGroup)?o.autoGroup:'set',autoFigGroup:/^(set|theme|none)$/.test(o.autoFigGroup)?o.autoFigGroup:'set'});}save();paint();},
+  offer,addItems,createList,deleteList,renameList,moveList,removeItems,setItem,copyMissingTo,copyMissingFigsTo,addSetToList,lookupSet,openCatalogAdd,addMissingFigsTo,refreshMissing,refreshFigMissing,paint,enhancePopup,instUrls,AUTO,AUTO_FIGS,KEY:LS,
+  missingRows:()=>missRows.slice(),missingFigRows:()=>missFigRows.slice(),select:(id)=>{sel=id||AUTO;paint();},selected:()=>sel
 };
 })();
