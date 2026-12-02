@@ -141,6 +141,7 @@ html.booting #board::before{content:'Loading StudScore\2026';display:block;color
 </style><script>/* StudScore start-up (phase 7): hide half-drawn content until the first full redraw.
    Safety: colledit.js lifts it after its redraw; if a script fails, it lifts 3 s after the page has loaded (or after 30 s at most). */
 (function(){var d=document.documentElement;d.classList.add('booting');d.setAttribute('data-boot','score');
+try{var z=localStorage.getItem('studScoreSize');if(z==='s'||z==='m'||z==='l')d.setAttribute('data-ss-score-size',z);else d.setAttribute('data-ss-score-size','m');}catch(e){d.setAttribute('data-ss-score-size','m');}
 window.__studBootDone=function(){d.classList.remove('booting');};
 document.addEventListener('DOMContentLoaded',function(){setTimeout(window.__studBootDone,3000);});setTimeout(window.__studBootDone,30000);})();</script></head><body>
 <header class="studs"><h1>🏆 StudScore <span style="font-weight:400;font-size:14px">prototype</span></h1></header>
@@ -168,6 +169,14 @@ BAR.forEach(function(x){var b=document.getElementById('tabbtn-'+x);if(b){b.setAt
 <textarea id="paste" placeholder="e.g. 10497, 75192-1, 21309"></textarea><br>
 <button id="go">Show my board</button><button id="demo">Try a demo collection</button>
 </details>
+<div id="score-tools" class="score-tools">
+<div class="ss-size" role="group" aria-label="Score tile size">
+<span class="ss-size-lbl">Size</span>
+<button type="button" data-ss-size="s" aria-pressed="false">S</button>
+<button type="button" data-ss-size="m" aria-pressed="true">M</button>
+<button type="button" data-ss-size="l" aria-pressed="false">L</button>
+</div>
+</div>
 <div id="scoreboard"></div>
 <p class="score-share-wrap"><button type="button" id="score-share">Share</button></p>
 </section>
@@ -218,7 +227,7 @@ document.documentElement.classList.add('boot-board');})();</script>
 <footer>Set data from <a href="https://rebrickable.com/downloads/">Rebrickable</a>. LEGO® is a trademark of the LEGO Group, which does not sponsor or endorse this prototype.</footer>
 </main>
 <script src="data.js"></script><script src="lore.js"></script><script src="importer.js"></script><script src="setfigs.js"></script>
-<script src="figmeta.js"></script><script src="figids.js"></script><script src="app.js"></script><script src="grid.js?v=20261201p19"></script><script src="collection.js"></script><script src="share.js"></script><script src="community.js?v=20261201p19"></script><script src="setdetail.js?v=20261201p19"></script><script src="blsync.js"></script><script src="beval.js"></script><script src="popup.js"></script><script src="parts.js?v=20261201p19"></script><script src="colledit.js?v=20261201p19"></script><script src="backup.js?v=20261201p19"></script><script src="favs.js?v=20261201p19"></script>
-<script src="wishlists.js?v=20261201p19"></script>
-<script src="builds.js?v=20261201p19"></script><script src="valhist.js?v=20261201p19"></script><script data-goatcounter="https://studscore.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<script src="figmeta.js"></script><script src="figids.js"></script><script src="app.js"></script><script src="grid.js?v=20261201p20"></script><script src="collection.js"></script><script src="share.js"></script><script src="community.js?v=20261201p20"></script><script src="setdetail.js?v=20261201p20"></script><script src="blsync.js"></script><script src="beval.js"></script><script src="popup.js"></script><script src="parts.js?v=20261201p20"></script><script src="colledit.js?v=20261201p20"></script><script src="backup.js?v=20261201p20"></script><script src="favs.js?v=20261201p20"></script>
+<script src="wishlists.js?v=20261201p20"></script>
+<script src="builds.js?v=20261201p20"></script><script src="score.js?v=20261201p20"></script><script src="valhist.js?v=20261201p20"></script><script data-goatcounter="https://studscore.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body></html>
