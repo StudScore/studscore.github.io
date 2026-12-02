@@ -207,6 +207,35 @@ function rowHTML(o,h,sa){
   const qty=need>1?`<div class="pl-q"><button type="button" data-d="-1" aria-label="One less">−</button><output class="${full?'ok':part?'pt':''}">${h}/${need}</output><button type="button" data-d="1" aria-label="One more">+</button></div>`:`<div class="pl-q one"><output class="${full?'ok':''}">${full?1:0}/1</output></div>`;
   return `<div class="pl-r${full?' done':part?' part':''}${o.sheet?' sheet':''}${o.fig?' fig':''}" data-k="${H(o.k)}"><button type="button" class="pl-ck" role="checkbox" aria-checked="${full?'true':part?'mixed':'false'}" aria-label="Have ${H(o.name)}${o.st?' with sticker':''}"></button>${img}<div class="pl-t"><b>${H(o.name)}</b><small>${sub}</small>${stk}</div>${qty}</div>`;
 }
+// LEGO confirm + undo snackbar for Check all / Uncheck all (not native confirm(), which looks off on iOS).
+let plAsk=null,plUndo=null,plUndoT=0,plUndoFn=null;
+const PL_UNDO_MS=8000;
+function closePlAsk(){if(!plAsk)return;document.removeEventListener('keydown',plAsk._esc);plAsk.remove();plAsk=null;}
+function closePlUndo(keep){clearTimeout(plUndoT);if(plUndo){plUndo.remove();plUndo=null;}if(!keep)plUndoFn=null;}
+function showPlAsk(title,body,goLabel,destructive,onGo){
+  closePlAsk();
+  const bg=document.createElement('div');bg.id='pl-ask';bg.className='pl-askbg';
+  bg.innerHTML=`<div class="pl-ask" role="dialog" aria-modal="true" aria-labelledby="pl-ask-t">
+<h2 id="pl-ask-t">${H(title)}</h2><p>${H(body)}</p>
+<div class="pl-ask-go"><button type="button" class="pl-btn pl-ask-yes${destructive?' pl-ask-clr':''}">${H(goLabel)}</button><button type="button" class="pl-btn pl-ask-no">Cancel</button></div></div>`;
+  const no=()=>closePlAsk();
+  const yes=()=>{closePlAsk();onGo&&onGo();};
+  bg.addEventListener('click',e=>{if(e.target===bg)no();});
+  bg.querySelector('.pl-ask-yes').onclick=yes;
+  bg.querySelector('.pl-ask-no').onclick=no;
+  bg._esc=e=>{if(e.key==='Escape'){e.preventDefault();no();}};
+  document.addEventListener('keydown',bg._esc);
+  document.body.appendChild(bg);plAsk=bg;
+}
+function showPlUndo(msg,restore){
+  closePlUndo(true);plUndoFn=restore;
+  const b=document.createElement('div');b.id='pl-undo';b.className='pl-undo';b.setAttribute('role','status');
+  b.innerHTML=`<span>${H(msg)}</span><button type="button" class="pl-btn pl-undo-btn">Undo</button>`;
+  b.querySelector('button').onclick=()=>{const fn=plUndoFn;closePlUndo();if(fn)fn();};
+  document.body.appendChild(b);plUndo=b;
+  plUndoT=setTimeout(()=>closePlUndo(),PL_UNDO_MS);
+}
+
 function mount(slot,kind,id,getCond,onChange,opts){opts=opts||{};
   const el=document.createElement('div');el.className='pl';el.dataset.id=kind+':'+id;
   el.innerHTML=`<div class="pl-load"><span class="pl-spin"></span>Loading parts list…</div>`;
@@ -245,7 +274,7 @@ function mount(slot,kind,id,getCond,onChange,opts){opts=opts||{};
     if(window.StudCollEdit&&StudCollEdit.holdScroll)StudCollEdit.holdScroll(go);else go();
   };
   const changed=figs=>{const go=()=>{storeSummary(kind,id,M,cond());paintHead();try{if(window.StudCollEdit&&StudCollEdit.syncUsedCond)StudCollEdit.syncUsedCond(kind,id);}catch(e){}onChange&&onChange({figs:!!figs});if(opts.onDirty)opts.onDirty();};if(window.StudCollEdit&&StudCollEdit.holdScroll)StudCollEdit.holdScroll(go);else go();};
-  const setHave=(o,n)=>{const r=ensure(kind,id,cond());r.h[o.k]=Math.max(0,Math.min(o.q,n));if(!o.fig)r.ps=1;else delete r.fq;
+  const setHave=(o,n)=>{closePlUndo();const r=ensure(kind,id,cond());r.h[o.k]=Math.max(0,Math.min(o.q,n));if(!o.fig)r.ps=1;else delete r.fq;
     const row=el.querySelector(`.pl-r[data-k="${CSS.escape(o.k)}"]`);
     if(row){if(onlyMiss&&r.h[o.k]>=o.q){row.classList.add('done');row.querySelector('.pl-ck').setAttribute('aria-checked','true');setTimeout(()=>{if(row.isConnected&&onlyMiss&&have(rec(kind,id),o,cond())>=o.q)row.remove();},450);}
       else{const tmp=document.createElement('div');tmp.innerHTML=rowHTML(o,have(r,o,cond()),!!(r.sa&&r.sa[o.k]));row.replaceWith(tmp.firstChild);}}
@@ -262,6 +291,50 @@ ${sv_&&bar!=='top'?`<div class="pl-savebar pl-bot">${sv_}</div>`:''}<div class="
     el.querySelector('[data-grp]').value=grp;
     paintHead();paintList();
   };
+  const copyH=h=>h&&typeof h==='object'?JSON.parse(JSON.stringify(h)):{};
+  const snapCounts=()=>{const r=rec(kind,id);return r?{had:1,b:r.b,fb:r.fb,ps:r.ps,fq:r.fq,h:copyH(r.h)}:{had:0};};
+  const restoreCounts=s=>{
+    if(!s||!s.had){delete bag(kind)[id];save();return;}
+    const r=ensure(kind,id,cond());
+    r.b=s.b;r.h=copyH(s.h);
+    if(s.fb)r.fb=s.fb;else delete r.fb;
+    if(s.ps)r.ps=1;else delete r.ps;
+    if(s.fq)r.fq=1;else delete r.fq;
+  };
+  const wouldAll=fill=>{
+    const r=rec(kind,id);
+    for(const o of M.lines){const h=have(r,o,cond());if(fill?h<o.q:h>0)return true;}
+    return false;
+  };
+  // Custom progress that Check all would overwrite: per-line counts, partials, or ticked minifigs.
+  // An untouched New/Sealed list (parts look full by default, no r.h, figs unticked) is not progress.
+  const hasProgress=()=>{
+    const r=rec(kind,id);if(!r)return false;
+    if(r.h&&Object.keys(r.h).length)return true;
+    if(r.fb)return true;
+    for(const o of M.lines){const h=have(r,o,cond());if(o.fig&&h>0)return true;if(!o.fig&&!o.sheet&&h>0&&h<o.q)return true;}
+    return false;
+  };
+  const needsAsk=fill=>fill?hasProgress():M.lines.some(o=>have(rec(kind,id),o,cond())>0);
+  const applyAll=(fill,prev)=>{
+    const r=ensure(kind,id,cond());r.b=+fill;r.fb=r.b;r.h={};r.ps=1;delete r.fq;
+    changed(true);paintList();
+    showPlUndo(fill?'All parts checked.':'All parts unchecked.',()=>{
+      restoreCounts(prev);
+      if(el.isConnected){changed(true);paintList();}
+      else if(M)storeSummary(kind,id,M,cond());
+    });
+  };
+  const onAll=fill=>{
+    if(!M||!wouldAll(fill))return;
+    const prev=snapCounts();
+    const run=()=>applyAll(fill,prev);
+    if(needsAsk(fill)){
+      showPlAsk(fill?'Check all parts?':'Uncheck all parts?',
+        fill?'This fills every part and minifig in the list and replaces the counts you already entered.':'This clears every part and minifig count in the list.',
+        fill?'Check all':'Uncheck all',!fill,run);
+    }else run();
+  };
   el.addEventListener('click',e=>{
     const t=e.target;if(!M)return;
     const row=t.closest('.pl-r');
@@ -270,11 +343,10 @@ ${sv_&&bar!=='top'?`<div class="pl-savebar pl-bot">${sv_}</div>`:''}<div class="
       if(t.closest('[data-loose]')){if(LOOSE.add){LOOSE.add(o.no);const tmp=document.createElement('div');tmp.innerHTML=rowHTML(o,h,false);row.replaceWith(tmp.firstChild);}return;}
       const d=t.closest('[data-d]');
       if(d){setHave(o,h+(+d.dataset.d));return;}
-      if(t.closest('.pl-ck')||t.closest('.pl-im')||t.closest('.pl-t')||t.closest('.pl-q.one')){setHave(o,h>=o.q?0:o.q);return;}
-      if(t.closest('.pl-q output')){setHave(o,h>=o.q?0:h+1);return;} // tap the count to add one (wraps to 0)
+      if(t.closest('.pl-ck')){setHave(o,h>=o.q?0:o.q);return;} // only the fill checkbox fills the count
       return;}
     const a=t.closest('[data-all]');
-    if(a){const r=ensure(kind,id,cond());r.b=+a.dataset.all;r.fb=r.b;r.h={};r.ps=1;delete r.fq;changed(true);paintList();return;}
+    if(a){onAll(+a.dataset.all===1);return;}
     if(t.closest('.pl-only')){onlyMiss=!onlyMiss;t.closest('.pl-only').setAttribute('aria-pressed',onlyMiss);paintHead();paintList();return;}
     if(t.closest('[data-wl]')){wanted(kind,id,M,cond());return;}
     if(t.closest('[data-plsave]')){flush();if(opts.onSave)opts.onSave();return;}
@@ -334,20 +406,21 @@ const css=document.createElement('style');css.textContent=`
 .pl-g h5 span{color:#E4E5E2;font-weight:400}
 .pl-sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid #05131D;vertical-align:-1px;margin-right:4px;flex:0 0 auto}
 .pl-g h5 .pl-sw{margin-right:0}
-.pl-r{display:grid;grid-template-columns:28px 56px minmax(0,1fr) auto;grid-template-areas:'ck im t q';align-items:center;gap:4px 8px;background:#3A3D40;border:1.5px solid #05131D;border-radius:8px;padding:6px;margin-bottom:6px;transition:opacity .3s}
+.pl-r{display:grid;grid-template-columns:44px 56px minmax(0,1fr) auto;grid-template-areas:'ck im t q';align-items:center;gap:4px 8px;background:#3A3D40;border:1.5px solid #05131D;border-radius:8px;padding:6px;margin-bottom:6px;transition:opacity .3s}
 .pl-r.done{background:#33402A;border-color:#05131D}
 .pl-r.part{background:#4A4330}
-.pl-ck{grid-area:ck;width:28px;height:28px;border-radius:6px;border:2px solid #05131D;background:#F2F3F2;cursor:pointer;padding:0;margin:0;position:relative;box-shadow:inset 0 -3px 0 #BFC3C0}
-.pl-r.done .pl-ck{background:#A5CA18;box-shadow:inset 0 -3px 0 #6E8A10}
-.pl-r.done .pl-ck::after{content:"";position:absolute;left:8px;top:3px;width:7px;height:13px;border:solid #05131D;border-width:0 3px 3px 0;transform:rotate(45deg)}
-.pl-r.part .pl-ck{background:#F2CD37;box-shadow:inset 0 -3px 0 #A8861A}
-.pl-r.part .pl-ck::after{content:"";position:absolute;left:6px;top:11px;width:12px;height:3px;background:#05131D}
-.pl-im{grid-area:im;width:56px;height:56px;background:#F2F3F2;border-radius:6px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;cursor:pointer}
+.pl-ck{grid-area:ck;width:44px;height:44px;border:0;background:transparent;box-shadow:none;cursor:pointer;padding:0;margin:0;position:relative}
+.pl-ck::before{content:"";position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;box-sizing:border-box;border-radius:6px;border:2px solid #05131D;background:#F2F3F2;box-shadow:inset 0 -3px 0 #BFC3C0}
+.pl-r.done .pl-ck::before{background:#A5CA18;box-shadow:inset 0 -3px 0 #6E8A10}
+.pl-r.done .pl-ck::after{content:"";position:absolute;left:50%;top:50%;width:7px;height:13px;margin:-9px 0 0 -3px;border:solid #05131D;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.pl-r.part .pl-ck::before{background:#F2CD37;box-shadow:inset 0 -3px 0 #A8861A}
+.pl-r.part .pl-ck::after{content:"";position:absolute;left:50%;top:50%;width:12px;height:3px;margin:-1.5px 0 0 -6px;background:#05131D;border:0;transform:none}
+.pl-im{grid-area:im;width:56px;height:56px;background:#F2F3F2;border-radius:6px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
 .pl-im img{max-width:52px;max-height:52px;object-fit:contain}
 .pl-im.pl-pair img:first-child{max-width:40px;max-height:40px;position:absolute;left:2px;top:2px}
 .pl-im img.pl-stk{position:absolute;right:1px;bottom:9px;max-width:32px;max-height:32px;background:#fff;border:1.5px solid #05131D;border-radius:4px}
 .pl-stl{position:absolute;left:0;right:0;bottom:0;background:#F2CD37;color:#05131D;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;text-align:center;line-height:10px}
-.pl-t{grid-area:t;min-width:0;cursor:pointer}
+.pl-t{grid-area:t;min-width:0}
 .pl-t b{display:block;font-size:13px;line-height:1.25;overflow-wrap:anywhere}
 .pl-t small{display:block;font-size:12px;color:#E4E5E2;margin-top:2px;overflow-wrap:anywhere}
 .pl-sti{display:block;font-size:12px;color:#FFE68A;margin-top:3px;overflow-wrap:anywhere}
@@ -357,7 +430,7 @@ const css=document.createElement('style');css.textContent=`
 .pl-q{grid-area:q;display:flex;align-items:center;gap:2px}
 .pl-x1{display:none}
 .pl-q button{width:32px;height:36px;border-radius:6px;border:1.5px solid #05131D;background:#F2CD37;color:#05131D;font-size:18px;font-weight:900;padding:0;margin:0;cursor:pointer;box-shadow:inset 0 -3px 0 #A8861A}
-.pl-q output{min-width:44px;text-align:center;font-weight:800;font-size:14px;color:#FFB3A8;cursor:pointer;font-variant-numeric:tabular-nums}
+.pl-q output{min-width:44px;text-align:center;font-weight:800;font-size:14px;color:#FFB3A8;font-variant-numeric:tabular-nums}
 .pl-q output.ok{color:#C6E86B}.pl-q output.pt{color:#FFE68A}
 .pl-q.one output{min-width:36px}
 .pl-stamp{display:inline-flex;align-items:center;gap:5px;background:#4B9F4A;color:#F2F3F2;font-weight:900;letter-spacing:.06em;text-transform:uppercase;font-size:12px;padding:2px 8px 2px 4px;border-radius:5px;border:2px solid #05131D;margin-right:4px;vertical-align:middle}
@@ -367,7 +440,17 @@ const css=document.createElement('style');css.textContent=`
 .pl-exn{display:block;font-style:normal;font-weight:400;font-size:11px;color:#A0A5A9;text-transform:none;letter-spacing:0;margin-top:2px}
 .pl-foot{margin-top:8px;font-size:12px;color:#E4E5E2;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .pl-note{background:#05131D;border-radius:6px;padding:6px 8px;color:#F2F3F2}
-@media (max-width:520px){.pl-r{grid-template-columns:28px 52px minmax(0,1fr);grid-template-areas:'ck im t' 'ck im q';padding:6px 6px 6px 6px}.pl-im{width:52px;height:52px}.pl-im img{max-width:48px;max-height:48px}.pl-q{justify-self:end}.pl-q.one{display:none}.pl-x1{display:inline}.pl-q button{width:34px;height:32px}}
+.pl-askbg{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:16px}
+.pl-ask{background:#1B2A34;color:#F2F3F2;border:3px solid #05131D;border-radius:12px;padding:16px 16px 14px;max-width:22rem;width:100%;box-shadow:0 8px 24px rgba(0,0,0,.55)}
+.pl-ask h2{margin:0 0 8px;font-size:18px;color:#F2CD37;font-weight:800}
+.pl-ask p{margin:0 0 14px;font-size:14px;line-height:1.4;color:#F2F3F2}
+.pl-ask-go{display:flex;flex-direction:column;gap:8px}
+.pl-ask-yes{background:#F2CD37;color:#05131D;border:2px solid #05131D;font-weight:800;min-height:44px;width:100%;box-shadow:inset 0 3px 0 #FFE68A,inset 0 -3px 0 #A8861A}
+.pl-ask-yes.pl-ask-clr{background:#C91A09;color:#F2F3F2;box-shadow:inset 0 3px 0 rgba(255,255,255,.25),inset 0 -3px 0 #7A1008}
+.pl-ask-no{min-height:44px;width:100%}
+.pl-undo{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:85;background:#05131D;color:#F2F3F2;border:2px solid #F2CD37;border-radius:8px;padding:10px 12px;font-weight:700;font-size:14px;max-width:min(90vw,420px);width:max-content;box-shadow:0 4px 14px rgba(0,0,0,.5);display:flex;align-items:center;gap:10px}
+.pl-undo-btn{background:#F2CD37;color:#05131D;border:2px solid #05131D;font-weight:800;min-height:44px;padding:0 14px;margin:0;flex:0 0 auto}
+@media (max-width:520px){.pl-r{grid-template-columns:44px 52px minmax(0,1fr);grid-template-areas:'ck im t' 'ck im q';padding:6px 6px 6px 6px}.pl-im{width:52px;height:52px}.pl-im img{max-width:48px;max-height:48px}.pl-q{justify-self:end}.pl-q.one{display:none}.pl-x1{display:inline}.pl-q button{width:34px;height:32px}}
 `;document.head.appendChild(css);
 
 // Start fresh (colledit.js): minifig ticks only, or every checklist. Written now, so the pagehide flush can't bring them back.
