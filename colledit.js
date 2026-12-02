@@ -397,13 +397,20 @@ const css=document.createElement('style');css.setAttribute('data-ss','colledit')
 .ce-sum{font-size:13px;color:#E4E5E2}
 .ce-bar .ce-sp{flex:1}
 @media (max-width:600px){.ce-bar .ce-sp{flex:0 0 100%;height:0}.ce-bar .ce-ghost{flex:0 1 auto}}
-.setcard.ce-flag{position:relative}
-.ce-badge{position:absolute;top:8px;left:8px;z-index:2;background:#A5CA18;color:#05131D;font-size:10px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;padding:2px 6px;border-radius:3px;border:1.5px solid #05131D;box-shadow:inset 0 2px 0 rgba(255,255,255,.35)}
+.setcard.ce-flag,.figcard.ce-flag{position:relative}
+.ce-badge{background:#A5CA18;color:#05131D;font-size:10px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;padding:2px 6px;border-radius:3px;border:1.5px solid #05131D;box-shadow:inset 0 2px 0 rgba(255,255,255,.35)}
 .ce-badge.ed{background:#36AEBF}
 .ce-badge.ms{background:#C91A09;color:#F2F3F2}
-.ce-badge.ok{background:#4B9F4A;color:#F2F3F2;display:inline-flex;align-items:center;gap:3px;padding-left:3px}.ce-badge.ok .pl-stic{width:14px;height:13px}
-.ce-badge.ce-tr{left:auto;right:8px}
-.ce-badge.nf{background:#0A3463;color:#F2CD37;display:inline-flex;align-items:center;gap:3px;padding-left:3px}.ce-badge.nf .ce-nfic{width:11px;height:13px;flex:0 0 auto}
+.ce-badge.ok{background:#4B9F4A;color:#F2F3F2;display:inline-flex;align-items:center;gap:3px}.ce-badge.ok .pl-stic{width:14px;height:13px}
+.ce-badge.nf{background:#0A3463;color:#F2CD37;display:inline-flex;align-items:center;gap:3px}.ce-badge.nf .ce-nfic{width:11px;height:13px;flex:0 0 auto}
+/* Photo-tile stamps: one slim row flush with the top of the photo, so the picture stays visible. */
+.ce-stamps{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start;gap:2px;padding:0;pointer-events:none;line-height:0}
+.ce-stamps .ce-badge,.setcard>.ce-badge,.figcard>.ce-badge,.modal .imgtile>.ce-badge{position:static;top:auto;left:auto;right:auto;font-size:8px;line-height:1.2;letter-spacing:.12px;padding:1px 4px;border-width:1px;border-radius:0 0 3px 3px;box-shadow:none;pointer-events:auto;flex:0 1 auto;min-height:0;max-height:14px;white-space:nowrap}
+.ce-stamps .ce-badge.ok,.ce-stamps .ce-badge.nf,.setcard>.ce-badge.ok,.setcard>.ce-badge.nf,.figcard>.ce-badge.ok,.figcard>.ce-badge.nf{gap:2px;padding:1px 4px}
+.ce-stamps .ce-badge.ok .pl-stic,.setcard>.ce-badge.ok .pl-stic,.figcard>.ce-badge.ok .pl-stic{width:9px;height:8px;flex:0 0 auto}
+.ce-stamps .ce-badge.nf .ce-nfic,.setcard>.ce-badge.nf .ce-nfic,.figcard>.ce-badge.nf .ce-nfic{width:7px;height:8px;flex:0 0 auto}
+.setcard>.ce-badge,.figcard>.ce-badge{position:absolute;top:0;left:0;z-index:2}
+.setcard>.ce-badge.ce-tr,.figcard>.ce-badge.ce-tr{left:auto;right:0}
 .setcard .imgtile,.figcard .imgtile,.modal .imgtile.mtile{position:relative;overflow:hidden}
 .ce-sealed{position:absolute;top:auto;bottom:0;left:0;right:0;z-index:3;background:repeating-linear-gradient(-45deg,#F2CD37 0 8px,#FFE08A 8px 16px);color:#05131D;font-size:10px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;text-align:center;padding:3px 6px;border-top:2px solid #05131D;border-bottom:0;box-shadow:inset 0 -2px 0 rgba(255,255,255,.35);pointer-events:none}
 .ce-own-line{margin-top:8px;font-size:14px}
@@ -414,7 +421,9 @@ const css=document.createElement('style');css.setAttribute('data-ss','colledit')
 .ce-miss>summary::-webkit-details-marker{display:none}
 .ce-miss>summary::before{content:"";width:0;height:0;border-left:7px solid #F2CD37;border-top:5px solid transparent;border-bottom:5px solid transparent;transition:transform .15s}
 .ce-miss[open]>summary::before{transform:rotate(90deg)}
-.ce-miss>summary .ce-badge{position:static}
+.ce-miss>summary .ce-badge{position:static;font-size:10px;line-height:1.2;padding:2px 6px;max-height:none;border-width:1.5px;border-radius:3px;box-shadow:inset 0 2px 0 rgba(255,255,255,.35)}
+.ce-miss>summary .ce-badge.ok .pl-stic{width:14px;height:13px}
+.ce-miss>summary .ce-badge.nf .ce-nfic{width:11px;height:13px}
 .ce-legacy{margin-top:8px;font-size:13px;color:#E4E5E2;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ce-legacy .ce-ghost{margin:0}
 .ce-mstep input{width:70px;border:0;text-align:center;font-weight:800;font-size:17px;color:#05131D;background:#F2F3F2;height:40px;-moz-appearance:textfield}
@@ -465,7 +474,7 @@ const css=document.createElement('style');css.setAttribute('data-ss','colledit')
 .ce-fresh .ce-ic{margin-right:4px}
 .ce-edit{margin:12px 0 4px;padding:10px 12px;background:#05131D;border:2px solid #F2CD37;border-radius:10px}
 .ce-edit .ce-eh{display:flex;align-items:center;gap:8px;font-weight:800;color:#F2CD37}
-.ce-edit .ce-eh .ce-badge{position:static}
+.ce-edit .ce-eh .ce-badge{position:static;font-size:10px;line-height:1.2;padding:2px 6px;max-height:none;border-width:1.5px;border-radius:3px;box-shadow:inset 0 2px 0 rgba(255,255,255,.35)}
 .ce-edit .ce-lbl{color:#E4E5E2;margin-top:10px}
 .ce-edit .ce-msg{font-size:12px;color:#A5CA18;min-height:1em;margin-top:6px}
 .ce-toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:80;background:#05131D;color:#F2F3F2;border:2px solid #A5CA18;border-radius:8px;padding:10px 14px;font-weight:700;font-size:14px;max-width:90vw;box-shadow:0 4px 14px rgba(0,0,0,.5)}
@@ -641,14 +650,17 @@ function decorate(){
 }
 const ICON_NOFIGS='<svg class="ce-nfic" viewBox="0 0 16 18" aria-hidden="true"><rect x="5.2" y="0.5" width="5.6" height="2.3" rx="0.6" fill="#F2CD37"/><rect x="3.3" y="2.6" width="9.4" height="7" rx="2.1" fill="#F2CD37"/><circle cx="6.3" cy="5.8" r="0.75" fill="#0A3463"/><circle cx="9.7" cy="5.8" r="0.75" fill="#0A3463"/><path d="M2.4 16.8l1.3-6.2h8.6l1.3 6.2z" fill="#C91A09"/><path d="M2 3.2l12 12.2" fill="none" stroke="#C91A09" stroke-width="2.1" stroke-linecap="round"/></svg>';
 function mark(card,s,miss,done,opts){opts=opts||{};const kind=opts.kind||'set',noFigs=!!opts.noFigs,sealed=!!opts.sealed,fade=opts.fade;
-  card.querySelectorAll(':scope > .ce-badge').forEach(x=>x.remove());
-  const tile=card.querySelector(':scope > .imgtile');
-  (tile||card).querySelectorAll(':scope > .ce-sealed').forEach(x=>x.remove());
+  const tile=card.querySelector(':scope > .imgtile')||card;
+  card.querySelectorAll(':scope > .ce-badge, :scope > .ce-stamps').forEach(x=>x.remove());
+  tile.querySelectorAll(':scope > .ce-badge, :scope > .ce-stamps').forEach(x=>x.remove());
+  tile.querySelectorAll(':scope > .ce-sealed').forEach(x=>x.remove());
   card.classList.toggle('ce-flag',!!(s||miss||done||noFigs||sealed));
-  if(done&&!miss&&!noFigs)card.insertAdjacentHTML('afterbegin',`<span class="ce-badge ok ce-tr" title="Complete: every part${kind==='set'?' and minifig':''} checked">${STAMP_IC()}Complete</span>`);
-  if(noFigs)card.insertAdjacentHTML('afterbegin',`<span class="ce-badge nf ce-tr" title="No figs: every part is checked, minifigs are not">${ICON_NOFIGS}No figs</span>`);
-  else if(miss){const lab=kind==='fig'?'Incomplete':'Missing';card.insertAdjacentHTML('afterbegin',`<span class="ce-badge ms ce-tr" title="${lab}: ${H(miss)}">${lab}</span>`);}
-  if(s==='added'||s==='edited'){const op=fade==null||fade===1?'':` style="opacity:${Math.max(0.25,fade)}"`;card.insertAdjacentHTML('afterbegin',`<span class="ce-badge${s==='edited'?' ed':''}"${op} title="${s==='added'?'Added in StudScore':'Edited in StudScore'}">${s==='added'?'Added':'Edited'}</span>`);}
+  const bits=[];
+  if(s==='added'||s==='edited'){const op=fade==null||fade===1?'':` style="opacity:${Math.max(0.25,fade)}"`;bits.push(`<span class="ce-badge${s==='edited'?' ed':''}"${op} title="${s==='added'?'Added in StudScore':'Edited in StudScore'}">${s==='added'?'Added':'Edited'}</span>`);}
+  if(done&&!miss&&!noFigs)bits.push(`<span class="ce-badge ok" title="Complete: every part${kind==='set'?' and minifig':''} checked">${STAMP_IC()}Complete</span>`);
+  if(noFigs)bits.push(`<span class="ce-badge nf" title="No figs: every part is checked, minifigs are not">${ICON_NOFIGS}No figs</span>`);
+  else if(miss){const lab=kind==='fig'?'Incomplete':'Missing';bits.push(`<span class="ce-badge ms" title="${lab}: ${H(miss)}">${lab}</span>`);}
+  if(bits.length)tile.insertAdjacentHTML('afterbegin',`<div class="ce-stamps">${bits.join('')}</div>`);
   if(sealed)paintSealedBanner(card,kind,opts.id);}
 function isNoFigs(kind,id){if(kind!=='set'||isDemo())return false;const P=PARTS();try{return !!(P&&P.isPartsCompleteExceptFigs&&P.isPartsCompleteExceptFigs(kind,id));}catch(e){return false;}}
 function isSealedItem(kind,id){if(kind==='set')return /^sealed$/i.test(String(curCond(kind,id)||'').trim());
