@@ -5,8 +5,9 @@
 //               then "Replace everything" puts it back and reloads: "Restored from backup of {date}".
 // File: {format:'studscore-backup', version:1, created, date, app, keys:bool, summary, data:{key:rawString}, checksum:{alg,value}}
 //   checksum = SHA-256 (hex) of JSON.stringify(sorted [key,value] pairs), or FNV-1a 32-bit where crypto.subtle is missing.
-// Left out by default: BrickLink / BrickEconomy API keys (opt-in checkbox) and the BrickLink parts lists in IndexedDB
-//   (re-fetched with your keys when needed). Restoring a file without keys keeps the keys already on this device.
+// Left out by default: BrickLink / BrickEconomy API keys (opt-in checkbox), the BrickLink parts lists in IndexedDB
+//   (re-fetched with your keys when needed), and build progress photos in IndexedDB studscore-builds (kept on-device;
+//   studBuilds metadata is included, photos are left out so the file stays a sane size). Restoring a file without keys keeps the keys already on this device.
 // Reminder: no backup for 14+ days (or never) and there are edits -> a small dismissible note ("Not now" waits 14 days).
 //   Local bookkeeping in 'studBackupMeta' {last, snooze} (not part of the backup).
 (function(){
@@ -14,7 +15,7 @@
 const FORMAT='studscore-backup',VERSION=1,MAX_BYTES=10*1024*1024,DAY=864e5,REMIND_DAYS=14;
 const KEYS=['brickOwned','brickExtras','studDemo','studCollBase','studCollSources','studCollEdits','studParts','studMissing',
   'studMeta','studMetaFile','studSnapshots','studUserValues','studBEFile','studBEValues','studBESync','studBLPrices','studBLSync',
-  'studTileCols','studPopup','studFavorites','studWishlists'];
+  'studTileCols','studPopup','studFavorites','studWishlists','studBuilds'];
 const SECRET=['studBrickLinkKeys','studBrickEconomyKey'];
 const META='studBackupMeta';
 const APP=(()=>{try{const s=document.currentScript&&document.currentScript.src;const m=/[?&]v=([^&]+)/.exec(s||'');return m?m[1]:'dev';}catch(e){return 'dev';}})();

@@ -289,31 +289,54 @@ document.getElementById('demo').onclick=()=>{extras=null;try{localStorage.remove
 try{const e=JSON.parse(localStorage.getItem('brickExtras')||'null');if(e)extras=e;}catch(e){}
 render(owned);
 
-// ---- Tabs: Score / Sets / Figs / Value / Share (added by Money) ----
-const TABS=['score','sets','figs','wish','value','share'];
+// ---- Tabs: Score, My Collection, Building, Wishlists, Value (Share is a Score-page button). Old hashes #sets, #figs, #share still route.
+const BAR_TABS=['score','coll','build','wish','value'];
+const VIEWS=['score','coll','build','wish','value','share'];
+const TABS=BAR_TABS; // swipe / arrows walk the bar only
+const COLL_LS='studCollPane';
 let curTab=null;
-function showTab(t,opts){opts=opts||{};if(!TABS.includes(t))t='score';
+function aliasTab(t){t=String(t||'');if(t==='sets'||t==='mysets'||t==='collection')return 'coll';if(t==='figs')return 'coll';if(t==='building')return 'build';if(t==='wishlists')return 'wish';return t;}
+function paneFromName(t){if(t==='figs')return 'figs';if(t==='sets'||t==='mysets')return 'sets';return null;}
+function getCollPane(){try{const v=localStorage.getItem(COLL_LS);if(v==='figs'||v==='sets')return v;}catch(e){}return 'sets';}
+function setCollPane(v,persist){v=v==='figs'?'figs':'sets';
+  const sets=document.getElementById('tab-sets'),figs=document.getElementById('tab-figs');
+  if(sets)sets.hidden=v!=='sets';if(figs)figs.hidden=v!=='figs';
+  document.querySelectorAll('[data-coll]').forEach(b=>{const on=b.getAttribute('data-coll')===v;b.setAttribute('aria-selected',on?'true':'false');b.setAttribute('aria-pressed',on?'true':'false');});
+  const host=document.getElementById('tab-coll');if(host)host.setAttribute('data-pane',v);
+  if(persist!==false)try{localStorage.setItem(COLL_LS,v);}catch(e){}}
+function showTab(t,opts){opts=opts||{};
+  const raw=t,forced=paneFromName(raw);t=aliasTab(t);if(!VIEWS.includes(t))t='score';
+  if(t==='coll')setCollPane(forced||getCollPane(),forced?true:false);
   const changed=t!==curTab;curTab=t;
-  TABS.forEach(x=>{const b=document.getElementById('tabbtn-'+x),p=document.getElementById('tab-'+x),on=x===t;
+  VIEWS.forEach(x=>{const b=document.getElementById('tabbtn-'+x),p=document.getElementById('tab-'+x),on=x===t;
     if(b){b.setAttribute('aria-selected',on?'true':'false');b.tabIndex=on?0:-1;}if(p)p.hidden=!on;});
   if(opts.focus){const b=document.getElementById('tabbtn-'+t);if(b)b.focus();}
   if(changed&&!opts.keepScroll)window.scrollTo(0,0);
   try{const b=document.getElementById('tabbtn-'+t);if(b&&b.scrollIntoView)b.scrollIntoView({block:'nearest',inline:'nearest'});}catch(e){}
   if(t==='value'&&typeof drawChart==='function'){try{drawChart();}catch(e){}}
-  window.dispatchEvent(new CustomEvent('studscore:tab',{detail:{tab:t}}));
+  if(t==='build'){try{if(window.StudBuilds&&StudBuilds.paint)StudBuilds.paint();}catch(e){}}
+  window.dispatchEvent(new CustomEvent('studscore:tab',{detail:{tab:t,pane:t==='coll'?getCollPane():null}}));
 }
-// Route a hash: a tab name (#sets) or any element id inside a panel (#cx-all) opens that tab
-function routeHash(initial){const h=decodeURIComponent((location.hash||'').slice(1));
-  if(!h||TABS.includes(h)){showTab(h||'score',{keepScroll:initial});return;}
-  const el=document.getElementById(h),p=el&&el.closest('[role=tabpanel]');
-  if(p){showTab(p.id.replace(/^tab-/,''),{keepScroll:true});setTimeout(()=>el.scrollIntoView({block:'start'}),0);}else showTab('score',{keepScroll:initial});}
+// Route a hash: a tab name (#sets, #figs, #share, #coll, #build) or any element id inside a panel (#cx-all, #mysets)
+function routeHash(initial){let h='';try{h=decodeURIComponent((location.hash||'').slice(1));}catch(e){}
+  if(!h){showTab('score',{keepScroll:initial});return;}
+  if(VIEWS.includes(aliasTab(h))||paneFromName(h)){showTab(h,{keepScroll:initial});return;}
+  const el=document.getElementById(h);
+  if(el){
+    if(el.closest&&el.closest('#tab-figs')){setCollPane('figs');showTab('coll',{keepScroll:true});setTimeout(()=>el.scrollIntoView({block:'start'}),0);return;}
+    if(el.closest&&el.closest('#tab-sets')){setCollPane('sets');showTab('coll',{keepScroll:true});setTimeout(()=>el.scrollIntoView({block:'start'}),0);return;}
+    const p=el.closest('[role=tabpanel]');
+    if(p){showTab(p.id.replace(/^tab-/,''),{keepScroll:true});setTimeout(()=>el.scrollIntoView({block:'start'}),0);return;}
+  }
+  showTab('score',{keepScroll:initial});}
 function goTab(t){if(location.hash!=='#'+t)location.hash=t;else showTab(t);}
+window.StudTabs={BAR_TABS,VIEWS,aliasTab,getCollPane,setCollPane,showTab,goTab};
 (function(){const bar=document.getElementById('tabs');if(!bar)return;
   bar.addEventListener('click',e=>{const b=e.target.closest('[role=tab]');if(b)goTab(b.dataset.tab);});
   bar.addEventListener('keydown',e=>{const i=TABS.indexOf(curTab);let n=null;
     if(e.key==='ArrowRight'||e.key==='ArrowDown')n=TABS[(i+1)%TABS.length];else if(e.key==='ArrowLeft'||e.key==='ArrowUp')n=TABS[(i+TABS.length-1)%TABS.length];
     else if(e.key==='Home')n=TABS[0];else if(e.key==='End')n=TABS[TABS.length-1];
-    if(n){e.preventDefault();goTab(n);document.getElementById('tabbtn-'+n).focus();}});
+    if(n){e.preventDefault();goTab(n);const nb=document.getElementById('tabbtn-'+n);if(nb)nb.focus();}});
   window.addEventListener('hashchange',()=>routeHash(false));
 })();
 // Swipe left/right on phones to change tabs (added by Money). Ignores swipes that start in something that scrolls sideways
@@ -362,6 +385,12 @@ function placeSections(){try{
 window.addEventListener('DOMContentLoaded',()=>{
   const _r=render;render=function(){const r=_r.apply(this,arguments);placeSections();return r;};
   placeSections();routeHash(true);
+  const host=document.getElementById('tab-coll');
+  if(host)host.addEventListener('click',e=>{const b=e.target.closest('[data-coll]');if(!b)return;setCollPane(b.getAttribute('data-coll'),true);});
+  const sh=document.getElementById('score-share');
+  if(sh)sh.addEventListener('click',e=>{e.preventDefault();goTab('share');});
+  const back=document.getElementById('share-back');
+  if(back)back.addEventListener('click',e=>{e.preventDefault();goTab('score');});
 });
 
 // ---- Product photos: soft tile behind set/fig pictures so their white backgrounds blend away (CSS in index.html: .imgtile + multiply).

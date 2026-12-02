@@ -407,6 +407,7 @@ const css=document.createElement('style');css.setAttribute('data-ss','colledit')
 .ce-stamps{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start;gap:2px;padding:0;pointer-events:none;line-height:0}
 .ce-stamps .ce-badge,.setcard>.ce-badge,.figcard>.ce-badge,.modal .imgtile>.ce-badge{position:static;top:auto;left:auto;right:auto;font-size:8px;line-height:1.2;letter-spacing:.12px;padding:1px 4px;border-width:1px;border-radius:0 0 3px 3px;box-shadow:none;pointer-events:auto;flex:0 1 auto;min-height:0;max-height:14px;white-space:nowrap}
 .ce-stamps .ce-badge.ok,.ce-stamps .ce-badge.nf,.setcard>.ce-badge.ok,.setcard>.ce-badge.nf,.figcard>.ce-badge.ok,.figcard>.ce-badge.nf{gap:2px;padding:1px 4px}
+.ce-stamps .ce-badge.built,.setcard>.ce-badge.built,.figcard>.ce-badge.built{background:#F2CD37;color:#05131D}
 .ce-stamps .ce-badge.ok .pl-stic,.setcard>.ce-badge.ok .pl-stic,.figcard>.ce-badge.ok .pl-stic{width:9px;height:8px;flex:0 0 auto}
 .ce-stamps .ce-badge.nf .ce-nfic,.setcard>.ce-badge.nf .ce-nfic,.figcard>.ce-badge.nf .ce-nfic{width:7px;height:8px;flex:0 0 auto}
 .setcard>.ce-badge,.figcard>.ce-badge{position:absolute;top:0;left:0;z-index:2}
@@ -654,9 +655,11 @@ function mark(card,s,miss,done,opts){opts=opts||{};const kind=opts.kind||'set',n
   card.querySelectorAll(':scope > .ce-badge, :scope > .ce-stamps').forEach(x=>x.remove());
   tile.querySelectorAll(':scope > .ce-badge, :scope > .ce-stamps').forEach(x=>x.remove());
   tile.querySelectorAll(':scope > .ce-sealed').forEach(x=>x.remove());
-  card.classList.toggle('ce-flag',!!(s||miss||done||noFigs||sealed));
+  const built=kind==='set'&&window.StudBuilds&&StudBuilds.builtLabel&&StudBuilds.builtLabel(opts.id||card.dataset.num);
+  card.classList.toggle('ce-flag',!!(s||miss||done||noFigs||sealed||built));
   const bits=[];
   if(s==='added'||s==='edited'){const op=fade==null||fade===1?'':` style="opacity:${Math.max(0.25,fade)}"`;bits.push(`<span class="ce-badge${s==='edited'?' ed':''}"${op} title="${s==='added'?'Added in StudScore':'Edited in StudScore'}">${s==='added'?'Added':'Edited'}</span>`);}
+  if(built)bits.push(`<span class="ce-badge built" title="${H(built.title||built.text)}">${H(built.text)}</span>`);
   if(done&&!miss&&!noFigs)bits.push(`<span class="ce-badge ok" title="Complete: every part${kind==='set'?' and minifig':''} checked">${STAMP_IC()}Complete</span>`);
   if(noFigs)bits.push(`<span class="ce-badge nf" title="No figs: every part is checked, minifigs are not">${ICON_NOFIGS}No figs</span>`);
   else if(miss){const lab=kind==='fig'?'Incomplete':'Missing';bits.push(`<span class="ce-badge ms" title="${lab}: ${H(miss)}">${lab}</span>`);}
@@ -980,7 +983,7 @@ const FRESH={
     keys:['studParts: minifig ticks only (fig| lines and Check all minifig flags; parts ticks kept)','studCollEdits: the figs part (in-app loose minifig edits)','studMissing: the figs part (old missing notes on minifigs)']},
   ach:{t:'Recount achievements and scores',d:'Achievements and scores are not saved on their own. StudScore works them out from your sets and minifigs, so this clears nothing and redraws everything from what you own now. To change them, reset minifigs or remove everything.',keys:[]},
   all:{t:'Remove everything',d:'Clears your loaded files, in-app edits, Parts checklist ticks, missing notes, saved prices and value history on this device. Your BrickLink and BrickEconomy keys stay unless you tick the box below.',
-    keys:['brickOwned','brickExtras','studDemo','studCollBase','studCollEdits','studCollSources','studMeta','studMetaFile','studMissing','studParts','studSnapshots','studUserValues','studBEFile','studBEValues','studBESync','studBLPrices','studBLSync','studFavorites','studWishlists']},
+    keys:['brickOwned','brickExtras','studDemo','studCollBase','studCollEdits','studCollSources','studMeta','studMetaFile','studMissing','studParts','studSnapshots','studUserValues','studBEFile','studBEValues','studBESync','studBLPrices','studBLSync','studFavorites','studWishlists','studBuilds']},
   keys:['studBrickLinkKeys','studBrickEconomyKey','IndexedDB studscore-parts (BrickLink parts lists saved with your keys)']
 };
 function openFresh(){
@@ -1008,6 +1011,7 @@ function doFresh(v,fk){
   if(v==='ach')return 'Achievements and scores recounted.';
   if(P&&P.resetAll)P.resetAll();EDITS=norm(null);MISS={sets:{},figs:{}};
   for(const k of FRESH.all.keys)rm(k);
+  try{if(window.StudBuilds&&StudBuilds.wipePhotos)StudBuilds.wipePhotos();else indexedDB.deleteDatabase('studscore-builds');}catch(e){}
   if(fk){rm('studBrickLinkKeys');rm('studBrickEconomyKey');try{if(P&&P.clearBrickLinkCopies)P.clearBrickLinkCopies();}catch(e){}try{indexedDB.deleteDatabase('studscore-parts');}catch(e){}}
   return fk?'Everything removed, keys too. Upload a file to start again.':'Everything removed. Your keys are kept. Upload a file to start again.';
 }
@@ -1055,7 +1059,7 @@ function importMissing(text){
 }
 
 // ---------- start ----------
-window.StudCollEdit={hold:()=>{resetting=true;},holdScroll,toast,missing:()=>JSON.parse(JSON.stringify(MISS)),setMiss,figInfo,edits:()=>JSON.parse(JSON.stringify(EDITS)),setEdit,undoEdit,clearAll,status,freshStatus,stampAge,syncUsedCond,isDone,isNoFigs,isSealedItem,usedCondFromParts,openAdd,exportCSV};
+window.StudCollEdit={hold:()=>{resetting=true;},holdScroll,toast,decorate,missing:()=>JSON.parse(JSON.stringify(MISS)),setMiss,figInfo,edits:()=>JSON.parse(JSON.stringify(EDITS)),setEdit,undoEdit,clearAll,status,freshStatus,stampAge,syncUsedCond,isDone,isNoFigs,isSealedItem,usedCondFromParts,openAdd,exportCSV};
 try{
   if(!isDemo()){if(!getBase()&&typeof owned!=='undefined'&&owned&&(Object.keys(owned).length||Object.keys(exFigs()).length))snapBase();mergeMeta();}
   // Always redraw once now. app.js and share.js draw the page while their scripts load, before this file wraps figsFromSets,
