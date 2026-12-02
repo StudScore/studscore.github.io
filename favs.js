@@ -97,20 +97,29 @@ function cardMatchesFav(kind,id,theme){
   return false;
 }
 
+function favCount(which){return which==='sets'?FAV.sets.length+FAV.themes.length:FAV.figs.length+FAV.themes.length;}
+function applyChip(b){
+  const which=b.closest&&b.closest('#myfigs')?'figs':'sets';
+  const v=b.getAttribute('data-ff-view');
+  if(!v)return;
+  if(which==='sets'){setView=v;refreshSets();}else{figView=v;if(typeof renderFigs==='function')renderFigs();else enhanceFigView();}
+}
 function injectChips(ctl,which){
-  if(!ctl||ctl.querySelector('.ff-chips'))return;
-  const nSet=FAV.sets.length+FAV.themes.length,nFig=FAV.figs.length+FAV.themes.length;
-  const n=which==='sets'?nSet:nFig;
+  if(!ctl)return;
+  const n=favCount(which);
   const view=which==='sets'?setView:figView;
   const miss=which==='sets';
-  ctl.insertAdjacentHTML('beforeend',`<span class="ff-chips" role="group" aria-label="${which==='sets'?'Set view':'Minifig view'}">
+  if(!ctl.querySelector('.ff-chips')){
+    ctl.insertAdjacentHTML('beforeend',`<span class="ff-chips" role="group" aria-label="${which==='sets'?'Set view':'Minifig view'}">
 <button type="button" class="ff-chip" data-ff-view="all" aria-pressed="${view==='all'?'true':'false'}">All</button>
 <button type="button" class="ff-chip" data-ff-view="fav" aria-pressed="${view==='fav'?'true':'false'}">Favorites${n?` (${n})`:''}</button>
 ${miss?`<button type="button" class="ff-chip" data-ff-view="miss" aria-pressed="${view==='miss'?'true':'false'}">Missing figs</button>`:''}
 </span>`);
-  ctl.querySelectorAll('[data-ff-view]').forEach(b=>b.onclick=()=>{
+  }
+  ctl.querySelectorAll('[data-ff-view]').forEach(b=>{
     const v=b.getAttribute('data-ff-view');
-    if(which==='sets'){setView=v;refreshSets();}else{figView=v;if(typeof renderFigs==='function')renderFigs();else enhanceFigView();}
+    b.setAttribute('aria-pressed',v===view?'true':'false');
+    if(v==='fav')b.textContent='Favorites'+(n?` (${n})`:'');
   });
 }
 
@@ -121,7 +130,7 @@ function enhanceSetView(){
   // Expand the 30-set cap when a filter needs every card.
   const more=document.getElementById('setmore');
   if(!expanding&&(setView==='fav'||setView==='miss')&&more&&/Show all/i.test(more.textContent||'')){
-    expanding=true;try{more.click();}finally{expanding=false;}return;
+    expanding=true;try{more.click();}finally{expanding=false;}
   }
   el.querySelectorAll('.setcard[data-num]').forEach(c=>{
     const id=c.getAttribute('data-num');
@@ -217,7 +226,7 @@ function enhanceFigView(){
   if(ctl)injectChips(ctl,'figs');
   const more=document.getElementById('figmore');
   if(!expanding&&figView==='fav'&&more&&/Show all/i.test(more.textContent||'')){
-    expanding=true;try{more.click();}finally{expanding=false;}return;
+    expanding=true;try{more.click();}finally{expanding=false;}
   }
   el.querySelectorAll('.figcard').forEach(c=>{
     const id=c.getAttribute('data-id')||((c.querySelector('img.setimg')||{}).alt)||'';
@@ -429,11 +438,20 @@ try{
 }catch(e){}
 
 // In case render already ran before this file (it does: app.js calls render() at load).
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('[data-ff-view]');
+  if(!b)return;
+  e.preventDefault();
+  applyChip(b);
+});
 if(document.getElementById('mysets')&&document.querySelector('#mysets .setcard, #mysets .setctl'))enhanceSetView();
 if(document.getElementById('myfigs')&&document.querySelector('#myfigs .figcard, #myfigs .setctl'))enhanceFigView();
 
 const css=document.createElement('style');
 css.textContent=`
+#mysets .sets[hidden],#mysets .setcard[hidden],#mysets .setgroup[hidden],#mysets .ff-miss[hidden],
+#myfigs .sets[hidden],#myfigs .setcard[hidden],#myfigs .figcard[hidden],#myfigs .setgroup[hidden],
+#setmore[hidden],#figmore[hidden]{display:none!important}
 .ff-chips{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:4px}
 .ff-chip{background:#3A3D40;color:#F2F3F2;border:2px solid #05131D;border-radius:6px;padding:6px 10px;font-weight:800;font-size:13px;min-height:36px;margin:0;cursor:pointer}
 .ff-chip[aria-pressed="true"]{background:#F2CD37;color:#05131D;box-shadow:inset 0 3px 0 #FFE68A,inset 0 -3px 0 #A8861A}
