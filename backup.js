@@ -14,7 +14,7 @@
 const FORMAT='studscore-backup',VERSION=1,MAX_BYTES=10*1024*1024,DAY=864e5,REMIND_DAYS=14;
 const KEYS=['brickOwned','brickExtras','studDemo','studCollBase','studCollSources','studCollEdits','studParts','studMissing',
   'studMeta','studMetaFile','studSnapshots','studUserValues','studBEFile','studBEValues','studBESync','studBLPrices','studBLSync',
-  'studTileCols','studPopup','studFavorites'];
+  'studTileCols','studPopup','studFavorites','studWishlists'];
 const SECRET=['studBrickLinkKeys','studBrickEconomyKey'];
 const META='studBackupMeta';
 const APP=(()=>{try{const s=document.currentScript&&document.currentScript.src;const m=/[?&]v=([^&]+)/.exec(s||'');return m?m[1]:'dev';}catch(e){return 'dev';}})();

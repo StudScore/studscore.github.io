@@ -290,7 +290,7 @@ try{const e=JSON.parse(localStorage.getItem('brickExtras')||'null');if(e)extras=
 render(owned);
 
 // ---- Tabs: Score / Sets / Figs / Value / Share (added by Money) ----
-const TABS=['score','sets','figs','value','share'];
+const TABS=['score','sets','figs','wish','value','share'];
 let curTab=null;
 function showTab(t,opts){opts=opts||{};if(!TABS.includes(t))t='score';
   const changed=t!==curTab;curTab=t;

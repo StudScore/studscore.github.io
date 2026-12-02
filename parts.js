@@ -204,8 +204,9 @@ function rowHTML(o,h,sa){
     :`${swatch(o.col)}${H(o.col.n)} · ${H(o.no)}${need===1?'<span class="pl-x1"> · ×1</span>':''}`;
   const lq=o.fig&&LOOSE.count?(LOOSE.count(o.no)|0):-1;
   const stk=o.fig&&lq>=0?`<button type="button" class="pl-sa pl-loose" data-loose aria-pressed="${lq>0?'true':'false'}">${lq>0?`Owned loose ×${lq} · add one`:'Mark as owned (loose)'}</button>`:o.st?`<span class="pl-sti">With sticker: ${H(o.st.name)} <span class="pl-stno">(${H(o.st.no)})</span></span><button type="button" class="pl-sa" data-sa aria-pressed="${sa?'true':'false'}">${sa?'Sticker applied':'Sticker not applied'}</button>`:'';
+  const wl='<button type="button" class="pl-wladd" data-wladd>Add to wishlist</button>';
   const qty=need>1?`<div class="pl-q"><button type="button" data-d="-1" aria-label="One less">−</button><output class="${full?'ok':part?'pt':''}">${h}/${need}</output><button type="button" data-d="1" aria-label="One more">+</button></div>`:`<div class="pl-q one"><output class="${full?'ok':''}">${full?1:0}/1</output></div>`;
-  return `<div class="pl-r${full?' done':part?' part':''}${o.sheet?' sheet':''}${o.fig?' fig':''}" data-k="${H(o.k)}"><button type="button" class="pl-ck" role="checkbox" aria-checked="${full?'true':part?'mixed':'false'}" aria-label="Have ${H(o.name)}${o.st?' with sticker':''}"></button>${img}<div class="pl-t"><b>${H(o.name)}</b><small>${sub}</small>${stk}</div>${qty}</div>`;
+  return `<div class="pl-r${full?' done':part?' part':''}${o.sheet?' sheet':''}${o.fig?' fig':''}" data-k="${H(o.k)}"><button type="button" class="pl-ck" role="checkbox" aria-checked="${full?'true':part?'mixed':'false'}" aria-label="Have ${H(o.name)}${o.st?' with sticker':''}"></button>${img}<div class="pl-t"><b>${H(o.name)}</b><small>${sub}</small>${stk}${wl}</div>${qty}</div>`;
 }
 // LEGO confirm + undo snackbar for Check all / Uncheck all (not native confirm(), which looks off on iOS).
 let plAsk=null,plUndo=null,plUndoT=0,plUndoFn=null;
@@ -339,6 +340,14 @@ ${sv_&&bar!=='top'?`<div class="pl-savebar pl-bot">${sv_}</div>`:''}<div class="
     const t=e.target;if(!M)return;
     const row=t.closest('.pl-r');
     if(row){const o=M.lines.find(x=>x.k===row.dataset.k);if(!o)return;const r=rec(kind,id),h=have(r,o,cond());
+      if(t.closest('[data-wladd]')){
+        if(window.StudWish&&StudWish.offer){
+          const miss=Math.max(1,o.q-h);
+          const item=o.fig?{kind:'fig',id:o.no,name:o.name,img:o.img,qty:1,from:kind==='set'?id:''}:
+            {kind:'part',id:o.no,name:o.name,color:(o.col&&o.col.n)||'',colorId:o.col&&o.col.bl,rgb:o.col&&o.col.rgb,img:o.img,qty:miss,need:o.q,have:h,from:kind==='set'?id:'',sheet:!!o.sheet};
+          StudWish.offer(item);
+        }
+        return;}
       if(t.closest('[data-sa]')){const rr=ensure(kind,id,cond());rr.sa=rr.sa||{};if(rr.sa[o.k])delete rr.sa[o.k];else rr.sa[o.k]=1;save();const b=t.closest('[data-sa]');b.setAttribute('aria-pressed',rr.sa[o.k]?'true':'false');b.textContent=rr.sa[o.k]?'Sticker applied':'Sticker not applied';if(opts.onDirty)opts.onDirty();return;}
       if(t.closest('[data-loose]')){if(LOOSE.add){LOOSE.add(o.no);const tmp=document.createElement('div');tmp.innerHTML=rowHTML(o,h,false);row.replaceWith(tmp.firstChild);}return;}
       const d=t.closest('[data-d]');
@@ -426,6 +435,7 @@ const css=document.createElement('style');css.textContent=`
 .pl-sti{display:block;font-size:12px;color:#FFE68A;margin-top:3px;overflow-wrap:anywhere}
 .pl-stno{color:#E4E5E2}
 .pl-sa{margin:4px 0 0;background:transparent;border:1.5px dashed #E4E5E2;color:#E4E5E2;border-radius:5px;font-size:11px;font-weight:700;padding:3px 7px;cursor:pointer;min-height:26px}
+.pl-wladd{margin:4px 0 0;background:transparent;border:1.5px solid #F2CD37;color:#F2CD37;border-radius:5px;font-size:11px;font-weight:700;padding:4px 8px;cursor:pointer;min-height:28px}
 .pl-sa[aria-pressed="true"]{border-style:solid;border-color:#05131D;background:#F2CD37;color:#05131D}
 .pl-q{grid-area:q;display:flex;align-items:center;gap:2px}
 .pl-x1{display:none}
@@ -459,6 +469,17 @@ function resetFigTicks(){let n=0;for(const b of [ST.sets,ST.figs])for(const k in
     if(r.fb){delete r.fb;n++;}if(r.ps)r.fq=1;else delete r.fq;if(r.s)r.s.f=0;}
   clearTimeout(saveT);dirty=false;sv(LS,ST);return n;}
 function resetAll(){ST={sets:{},figs:{}};clearTimeout(saveT);dirty=false;try{localStorage.removeItem(LS);}catch(e){}MEM.clear();}
-window.StudParts={loose:LOOSE,isComplete,isPartsCompleteExceptFigs,STAMP,resetFigTicks,resetAll,mount,figsOwned,started:(kind,id,cond)=>started_(rec(kind,id),cond),clearBrickLinkCopies:blClearLocal,summary,missingText,exportField,importField,clear,build,wanted:(kind,id)=>{const D=MEM.get(kind+':'+id);return D?wanted(kind,id,build(D),''):null;},
+async function missingLots(kind,id,cond){
+  const D=await load(kind,id);if(!D)return [];
+  const M=build(D,kind,id),r=rec(kind,id),out=[];
+  for(const o of M.lines){
+    if(o.fig||o.sheet)continue;
+    const h=have(r,o,cond),miss=o.q-h;if(miss<=0)continue;
+    out.push({k:o.k,id:o.no,name:o.name,color:(o.col&&o.col.n)||'',colorId:o.col&&o.col.bl,rgb:o.col&&o.col.rgb,img:o.img,qty:miss,need:o.q,have:h,st:o.st?o.st.no:''});
+  }
+  return out;
+}
+
+window.StudParts={loose:LOOSE,isComplete,isPartsCompleteExceptFigs,STAMP,resetFigTicks,resetAll,mount,figsOwned,started:(kind,id,cond)=>started_(rec(kind,id),cond),clearBrickLinkCopies:blClearLocal,summary,missingText,exportField,importField,clear,build,load,missingLots,showAsk:showPlAsk,showUndo:showPlUndo,wanted:(kind,id)=>{const D=MEM.get(kind+':'+id);return D?wanted(kind,id,build(D),''):null;},
   _state:()=>JSON.parse(JSON.stringify(ST)),flush,_flush:flush};
 })();
