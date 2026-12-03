@@ -4,16 +4,25 @@
 // Data: GET {worker}/parts/{id} returns Rebrickable's inventory (free bulk downloads, preloaded in the Worker's D1; no keys
 //   needed): plain parts plus the sticker sheet. A collector who saved BrickLink keys also gets BrickLink's inventory via
 //   POST /bl/parts (their own keys; the Worker passes it back and stores nothing). That copy is kept only in this browser
-//   (IndexedDB 'studscore-parts', refreshed after 180 days) and used only while keys are saved. BrickLink lists stickered
+//   (IndexedDB 'studscore-parts', refreshed after 14 days for sets from this or last year, 180 days for the rest, or on the
+//   Refresh button) and used only while keys are saved. BrickLink lists stickered
 //   parts as "Counterparts" next to the plain part and the sticker sheet; each one is PAIRED with its plain part (one
 //   line, counted once). Sticker sheets get their own line but are not counted in piece totals.
 // Storage: localStorage 'studParts' {sets:{id:REC}, figs:{id:REC}}
 //   REC = {b:0|1 (baseline: everything unticked / ticked), h:{lineKey:have}, sa:{lineKey:1 (sticker applied)},
-//          src:'rb'|'bl', s:{m:missingPieces, l:missingLots, k:sheetsMissing, n:totalPieces, L:lots}, t}
+//          src:'rb'|'bl', s:{m:missingPieces, l:missingLots, k:sheetsMissing, n:totalPieces, L:lots}, t,
+//          nl:{lineKey:{no,n,c,cb,rgb,q,h,st?,sh?,t}} = lines that left the list while you had them ticked or part-counted}
 //   Line keys: "part|blColor" (plain), "part|blColor|stickeredPart" (paired), "stk|sheetNo" (sticker sheet).
 //   No record yet: Sealed and New count as all ticked, anything else as "not checked yet" (no Missing badge).
 //   ps:1 once a PART line, Check all or Uncheck all is touched ("parts checklist started"): only then do unticked parts and
 //   minifigs count as missing. Ticking minifigs alone does not start it.
+// SMART REFRESH (phase 25): when a list changes (Refresh button, the 14/180-day BrickLink re-check, or Rebrickable's weekly reload) the
+//   new list is MERGED into your record, never swapped in: lines match by key and keep their ticks and counts; a newly listed
+//   stickered part takes its tick from its plain part (counted once); a line that left the list while ticked or part-counted moves to
+//   'No longer in list' (r.nl, count kept in r.h) and is never deleted; new lines start unticked, except where a Sealed/New baseline
+//   already counts everything as owned. ps, sa and src are untouched. A short note with Undo restores the old record AND the old list.
+//   Local copies: IndexedDB 'bl' (BrickLink) and 'rb' (Rebrickable, public data) = the list you last saw; localStorage 'studPartsChk'
+//   = {mk:{t,bt,u,rbU,lc,n,nt}} (check clocks and the last note; not user data, not exported).
 // Sticker sheets are EXTRAS (phase 5): a built set has its stickers on the parts, so a sheet line never counts as missing,
 //   never blocks Complete and never adds to the Missing count, badge or Wanted List. It sits in an "Extras" group, still
 //   tickable ("I still have the sheet"). BrickLink stickered parts stay paired with their plain part and count as that part.
@@ -65,33 +74,213 @@ function ids(kind,id){
   try{const r=typeof figIds==='function'?figIds(id):null;if(r){rb=rb||r.fig;bl=bl||r.bl;}}catch(e){}
   return {rb:rb||bl,bl,t:'MINIFIG'};
 }
-// This collector's own BrickLink copies: IndexedDB (big lists don't fit well in localStorage), memory fallback.
-const BL_DAYS=180,BLMEM=new Map();let dbP=null;
-function db(){if(dbP)return dbP;dbP=new Promise(res=>{try{const r=indexedDB.open('studscore-parts',1);r.onupgradeneeded=()=>r.result.createObjectStore('bl');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);r.onblocked=()=>res(null);}catch(e){res(null);}});return dbP;}
-async function blGetLocal(key){if(BLMEM.has(key))return BLMEM.get(key);const d=await db();if(!d)return null;
-  return new Promise(res=>{try{const q=d.transaction('bl','readonly').objectStore('bl').get(key);q.onsuccess=()=>{const v=q.result||null;if(v)BLMEM.set(key,v);res(v);};q.onerror=()=>res(null);}catch(e){res(null);}});}
-async function blPutLocal(key,v){BLMEM.set(key,v);const d=await db();if(!d)return;try{d.transaction('bl','readwrite').objectStore('bl').put(v,key);}catch(e){}}
+// This collector's own list copies: IndexedDB (big lists don't fit well in localStorage), memory fallback.
+//   'bl' = BrickLink copy (only while keys are saved), 'rb' = the Rebrickable list last seen (public catalog data).
+const BLMEM=new Map(),RBMEM=new Map();let dbP=null;
+const RECENT_DAYS=14,OLD_DAYS=180,BL_COOLDOWN_MS=36e5; // sets from this or last year: re-check every 14 days; others every 180; manual BrickLink refresh at most hourly
+function db(){if(dbP)return dbP;dbP=new Promise(res=>{try{const r=indexedDB.open('studscore-parts',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('bl'))d.createObjectStore('bl');if(!d.objectStoreNames.contains('rb'))d.createObjectStore('rb');};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);r.onblocked=()=>res(null);}catch(e){res(null);}});return dbP;}
+async function idbGet(store,mem,key){if(mem.has(key))return mem.get(key);const d=await db();if(!d)return null;
+  return new Promise(res=>{try{const q=d.transaction(store,'readonly').objectStore(store).get(key);q.onsuccess=()=>{const v=q.result||null;if(v)mem.set(key,v);res(v);};q.onerror=()=>res(null);}catch(e){res(null);}});}
+async function idbPut(store,mem,key,v){mem.set(key,v);const d=await db();if(!d)return;try{d.transaction(store,'readwrite').objectStore(store).put(v,key);}catch(e){}}
+const blGetLocal=key=>idbGet('bl',BLMEM,key),blPutLocal=(key,v)=>idbPut('bl',BLMEM,key,v);
+const rbGetLocal=key=>idbGet('rb',RBMEM,key),rbPutLocal=(key,v)=>idbPut('rb',RBMEM,key,v);
 async function blClearLocal(){BLMEM.clear();const d=await db();if(!d)return;try{d.transaction('bl','readwrite').objectStore('bl').clear();}catch(e){}}
-const fresh=v=>v&&v.e&&v.t&&(Date.now()-Date.parse(v.t))<BL_DAYS*864e5;
-async function load(kind,id,onUpdate){
+// How often a list is re-checked: sets from this or last year (year from data.js SETS; a set missing from SETS is treated as new) 14 days, the rest 180.
+function refreshDays(kind,id){
+  if(kind!=='set')return OLD_DAYS;
+  const s=(typeof SETS!=='undefined'&&SETS)?SETS[id]:null;
+  if(!s)return RECENT_DAYS;
+  return (+s[1]>=new Date().getFullYear()-1)?RECENT_DAYS:OLD_DAYS;
+}
+// check clocks (not user data): t = last refresh, bt = last BrickLink fetch (ms), u = last Undo (ms, pauses the auto re-check), rbU = Rebrickable version you undid, nt/n = last note
+const CHK='studPartsChk';
+const chkAll=()=>{const v=ld(CHK,null);return v&&typeof v==='object'?v:{};};
+const chkGet=mk=>chkAll()[mk]||{};
+const chkSet=(mk,o)=>{const a=chkAll();a[mk]=Object.assign(a[mk]||{},o);sv(CHK,a);};
+const sameJ=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const fp=j=>{const t=JSON.stringify(j)||'';let h=5381;for(let i=0;i<t.length;i++)h=((h*33)^t.charCodeAt(i))>>>0;return t.length+':'+h.toString(36);};
+// is this BrickLink copy due for a re-check? (copy date, last fetch, last Undo: the newest counts)
+function blStale(loc,kind,id,mk){
+  if(!(loc&&loc.e&&loc.e.length&&loc.t))return true;
+  const c=chkGet(mk),at=Math.max(Date.parse(loc.t)||0,c.bt||0,c.u||0);
+  return Date.now()-at>=refreshDays(kind,id)*864e5;
+}
+async function load(kind,id,onUpdate,condFn){
   const I=ids(kind,id),mk=kind+':'+id;
-  if(MEM.has(mk)){const D=MEM.get(mk);if(!blKeys())D.bl=null;return D;}
+  if(MEM.has(mk)){const D=MEM.get(mk);if(!blKeys())D.bl=null;if(condFn)settle(kind,id,D,condFn);return D;}
   const ep=endpoint();if(!ep)throw new Error('Parts lists are not available right now.');
   const k=blKeys(),bk=I.t+':'+I.bl;
   if(!k)blClearLocal(); // keys forgotten on this device: drop the BrickLink copies fetched with them
-  const [r,loc]=await Promise.all([fetch(`${ep}/parts/${encodeURIComponent(I.rb)}`),k&&I.bl?blGetLocal(bk):null]);
+  const [r,loc,locRb]=await Promise.all([fetch(`${ep}/parts/${encodeURIComponent(I.rb)}`),k&&I.bl?blGetLocal(bk):null,rbGetLocal(I.rb)]);
   let j=null;try{j=await r.json();}catch(e){}
   const rbOk=j&&j.ok;
   if(!rbOk&&r.status!==404)throw new Error((j&&j.error)||'Could not load the parts list.');
-  const D={rb:rbOk?j.rb:null,bl:k&&loc?loc:null,I};
-  // collector with keys: fetch BrickLink's list with their own keys (missing or older than 180 days); kept in this browser only
-  if(k&&I.bl&&!fresh(loc)){
+  const D={rb:null,bl:k&&loc?loc:null,I,_pend:null};
+  // Rebrickable: the copy you last saw (IndexedDB 'rb') stays on screen until the new list is merged into your record (settle)
+  const seen=locRb&&locRb.j?locRb.j:null;
+  if(rbOk){
+    if(!seen){D.rb=j.rb;rbPutLocal(I.rb,{j:j.rb,t:new Date().toISOString().slice(0,10)});firstSeen(kind,id,D);}
+    else if(sameJ(seen,j.rb))D.rb=seen;
+    else{D.rb=seen;if(chkGet(mk).rbU!==fp(j.rb))D._pend={rb:j.rb};}
+  }else D.rb=seen; // the Worker has no list for it (404): keep the one you had
+  // collector with keys: fetch BrickLink's list with their own keys (missing or due: 14 days for this/last year's sets, else 180); kept in this browser only
+  if(k&&I.bl&&blStale(loc,kind,id,mk)){
     const p=fetch(`${ep}/bl/parts`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({creds:k,type:I.t,no:I.bl})})
-      .then(x=>x.json()).then(x=>{if(x&&x.ok&&x.bl&&x.bl.e&&x.bl.e.length){const v={e:x.bl.e,t:x.bl.t};blPutLocal(bk,v);D.bl=v;onUpdate&&onUpdate(D);}}).catch(()=>{});
+      .then(x=>x.json()).then(x=>{if(x&&x.ok&&x.bl&&x.bl.e&&x.bl.e.length){
+        const v={e:x.bl.e,t:x.bl.t};chkSet(mk,{bt:Date.now(),lc:Date.now()});
+        if(D.bl&&!condFn){D._pend=Object.assign(D._pend||{},{bl:v});} // nobody to ask about Sealed/New yet: the next list that opens merges it
+        else{applyUpdate(kind,id,D,{bl:v},condFn);}
+        onUpdate&&onUpdate(D);}}).catch(()=>{});
     if(!D.rb){await p;if(!D.bl)return null;}
   }
   if(!D.rb&&!D.bl)return null;
-  MEM.set(mk,D);return D;
+  MEM.set(mk,D);if(condFn)settle(kind,id,D,condFn);return D;
+}
+// First time this device keeps a copy of the Rebrickable list (the first open after this update): there is nothing to compare with, but
+// counts the collector already made on lines that are NOT in today's list (the weekly reload since they ticked them) must not stay hidden.
+function firstSeen(kind,id,D){
+  const r=rec(kind,id);if(!r||(r.src&&r.src!=='rb')||!r.h||(D.bl&&blKeys()))return; // (a record never reopened has no src yet)
+  const M=build(D,kind,id);if(M.src!=='rb')return;
+  const live=new Set(M.lines.map(o=>o.k)),prev=JSON.parse(JSON.stringify(r));let n=0;
+  for(const k of Object.keys(r.h)){
+    if(live.has(k)||k.startsWith('fig|')||(r.h[k]|0)<=0||(r.nl&&r.nl[k]))continue;
+    const f=k.split('|');if(f.length>2)continue; // BrickLink-paired keys belong to another list
+    let c='',rgb='',cb=null;
+    if(f[0]==='stk'){/* sticker sheet */}else if(/^r\d+$/.test(f[1]||'')){const x=RBC[f[1].slice(1)];c=x?x[0]:'Color '+f[1].slice(1);rgb=x?x[1]:'';}
+    else{const x=BLC[f[1]];cb=parseInt(f[1],10);c=x?x[0]:'Color '+f[1];rgb=x?x[1]:'';}
+    if(!r.nl)r.nl={};
+    r.nl[k]={no:f[0]==='stk'?f[1]:f[0],n:f[0]==='stk'?'Sticker sheet '+f[1]:'Part '+f[0],c,cb,rgb,q:Math.max(1,r.h[k]|0),h:r.h[k]|0,t:Date.now(),i:f[0]==='stk'?'':(cb!=null?blImg(cb,f[0]):'')};
+    if(f[0]==='stk')r.nl[k].sh=1;
+    n++;
+  }
+  if(!n)return;
+  save();const msg=noteText({gone:n});
+  chkSet(kind+':'+id,{n:msg,nt:Date.now(),lc:Date.now()});
+  D._upd={msg,undo:()=>{bag(kind)[id]=prev;D._upd=null;clearTimeout(saveT);dirty=true;save();flush();}};
+}
+// a list that was fetched while nobody could say Sealed/New (builds.js) is merged when a list opens
+function settle(kind,id,D,condFn){const p=D._pend;if(!p)return;D._pend=null;applyUpdate(kind,id,D,p,condFn);}
+
+// ---------- smart merge ----------
+// MERGE the new list into this record. Never removes anything you did: see the SMART REFRESH note at the top.
+// r: the record (mutated); oldM/newM: build() results; cond: the set's condition (Sealed/New baseline).
+function mergeRec(r,oldM,newM,cond){
+  const S={added:0,changed:0,gone:0,back:0,paired:0};
+  if(!r)return S;
+  r.h=r.h||{};
+  const oldL=(oldM&&oldM.lines||[]).filter(o=>!o.fig),newL=(newM&&newM.lines||[]).filter(o=>!o.fig);
+  const oldMap=new Map(oldL.map(o=>[o.k,o])),newMap=new Map(newL.map(o=>[o.k,o]));
+  const owned=!!r.b&&newCond(cond); // Sealed/New baseline: everything not touched counts as owned, new lines included
+  // 1) a newly listed stickered part takes its tick from its plain part (counted once; the plain line keeps the rest)
+  const pairedNew=newL.filter(o=>o.st&&!oldMap.has(o.k)),base={},pairedKeys=new Set(pairedNew.map(o=>o.k));
+  for(const o of pairedNew){
+    const bk=o.no+'|'+o.col.bl;
+    if(o.k in r.h||!(bk in r.h))continue; // no count on the plain part: the pair just follows the baseline like it did
+    if(base[bk]==null)base[bk]=r.h[bk];
+    const n=Math.min(o.q,base[bk]);r.h[o.k]=n;base[bk]-=n;
+  }
+  for(const bk in base)r.h[bk]=Math.max(0,base[bk]);
+  // 2) lines that left the list: ticked or part-counted ones go to "No longer in list", count kept
+  const absorbed=new Set(newL.filter(o=>o.st).map(o=>o.no+'|'+o.col.bl)); // plain line fully taken over by its stickered pair
+  const baseData=!!r.b&&(!!r.ps||!newCond(cond)); // Check all on a used set, or a hand-checked Sealed/New set: the ticks are the collector's
+  for(const o of oldL){
+    if(newMap.has(o.k)||absorbed.has(o.k))continue;
+    const explicit=o.k in r.h?r.h[o.k]:null;
+    let eff=have(r,o,cond);
+    if(o.sheet&&explicit==null)eff=0;
+    if(!(eff>0&&((explicit!=null&&explicit>0)||(explicit==null&&baseData))))continue;
+    r.h[o.k]=eff;
+    if(!r.nl)r.nl={};
+    if(!(o.k in r.nl)){S.gone++;r.nl[o.k]={no:o.no,n:o.name,c:(o.col&&o.col.n)||'',cb:o.col?o.col.bl:null,rgb:(o.col&&o.col.rgb)||'',q:o.q,t:Date.now(),i:o.img||''};if(o.sheet)r.nl[o.k].sh=1;if(o.st)r.nl[o.k].st=o.st.no;}
+    r.nl[o.k].h=eff;
+  }
+  // 3) a line that is back in the list picks its count up again (the count was never removed)
+  if(r.nl)for(const k of Object.keys(r.nl))if(newMap.has(k)){delete r.nl[k];S.back++;}
+  if(r.nl&&!Object.keys(r.nl).length)delete r.nl;
+  // 4) new lines start unticked, except under a Sealed/New baseline; a used set with Check all gets an explicit 0 so Check all doesn't tick what it never saw
+  for(const o of newL){
+    if(oldMap.has(o.k)||pairedKeys.has(o.k)||o.k in r.h)continue;
+    if(!o.sheet)S.added++;
+    if(r.b&&!owned)r.h[o.k]=0;
+  }
+  // 5) counts and quantities that changed (the ticks stay as you left them; a bigger quantity just shows as a part count)
+  for(const o of newL){const x=oldMap.get(o.k);if(x&&!o.sheet&&x.q!==o.q)S.changed++;}
+  S.paired=pairedNew.length;S.changed+=S.paired;
+  return S;
+}
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+function noteText(S){
+  const b=[];
+  if(S.added)b.push(plural(S.added,'part')+' added');
+  if(S.changed)b.push(S.changed+' changed');
+  if(S.gone)b.push(S.gone+' no longer in list');
+  if(S.back)b.push(S.back+' back in list');
+  return b.join(', ');
+}
+// Apply new list data (upd = {rb?, bl?}) to the in-memory data, the saved copies and your record. Returns {changed, blocked, msg}.
+// Anything that goes wrong leaves the record alone: a list that suddenly has less than half its lines (of 5 or more) is not trusted.
+function applyUpdate(kind,id,D,upd,condFn){
+  const mk=kind+':'+id,I=D.I||ids(kind,id),out={changed:false,blocked:false,msg:''};
+  const cond=()=>{try{return condFn?condFn():'';}catch(e){return '';}};
+  const oldD={rb:D.rb,bl:D.bl,I},nD={rb:('rb' in upd)?upd.rb:D.rb,bl:('bl' in upd)?upd.bl:D.bl,I};
+  const oldM=build(oldD,kind,id),newM=build(nD,kind,id);
+  const cnt=m=>m.lines.filter(o=>!o.fig).length;
+  if(oldM.src&&(!newM.src||(oldM.src===newM.src&&(cnt(newM)<cnt(oldM)/2&&cnt(oldM)>=5||(cnt(newM)===0&&cnt(oldM)>0))))){
+    out.blocked=true;if('rb' in upd&&upd.rb)chkSet(mk,{rbU:fp(upd.rb)});return out;}
+  const r=rec(kind,id),prev=r?JSON.parse(JSON.stringify(r)):null,today=new Date().toISOString().slice(0,10);
+  let S=null;
+  if(r&&oldM.src&&oldM.src===newM.src)S=mergeRec(r,oldM,newM,cond());
+  D.rb=nD.rb;D.bl=nD.bl;
+  if('rb' in upd&&upd.rb)rbPutLocal(I.rb,{j:upd.rb,t:today});
+  if('bl' in upd&&upd.bl)blPutLocal(I.t+':'+I.bl,upd.bl);
+  if(S){
+    save();
+    const msg=noteText(S);
+    if(msg){
+      out.changed=true;out.msg=msg;chkSet(mk,{n:msg,nt:Date.now(),lc:Date.now()});
+      // Undo = the old record AND the old list (so what you see is what you had), and don't offer the same new version again by itself
+      D._upd={msg,undo:()=>{
+        if(prev)bag(kind)[id]=prev;else delete bag(kind)[id];
+        D.rb=oldD.rb;D.bl=oldD.bl;
+        if('rb' in upd&&oldD.rb){rbPutLocal(I.rb,{j:oldD.rb,t:today});if(upd.rb)chkSet(mk,{rbU:fp(upd.rb)});}
+        if('bl' in upd&&oldD.bl)blPutLocal(I.t+':'+I.bl,oldD.bl);
+        chkSet(mk,{u:Date.now(),n:'',nt:0});
+        D._upd=null;clearTimeout(saveT);dirty=true;save();flush();
+      }};
+    }
+  }
+  return out;
+}
+// The Refresh button: fetch the newest lists now (Rebrickable always; BrickLink with your keys, at most once an hour) and merge them in.
+async function refreshNow(kind,id,D,condFn){
+  const mk=kind+':'+id,I=D.I||ids(kind,id),ep=endpoint(),k=blKeys(),upd={},res={msg:'',changed:false};
+  let neterr=false,blSkipped=false;
+  try{
+    const r=await fetch(`${ep}/parts/${encodeURIComponent(I.rb)}`,{cache:'reload'});let j=null;try{j=await r.json();}catch(e){}
+    if(j&&j.ok&&j.rb)upd.rb=j.rb;else if(r.status!==404)neterr=true;
+  }catch(e){neterr=true;}
+  if(k&&I.bl){
+    if(Date.now()-(chkGet(mk).bt||0)<BL_COOLDOWN_MS)blSkipped=true;
+    else try{
+      const r=await fetch(`${ep}/bl/parts`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({creds:k,type:I.t,no:I.bl})});
+      const x=await r.json();
+      if(x&&x.ok&&x.bl&&x.bl.e&&x.bl.e.length){upd.bl={e:x.bl.e,t:x.bl.t};chkSet(mk,{bt:Date.now()});}else if(!x||x.code==null)neterr=true;
+    }catch(e){neterr=true;}
+  }
+  // nothing new: just restart the clock
+  if(upd.rb&&sameJ(upd.rb,D.rb))delete upd.rb;
+  if(upd.bl&&D.bl&&sameJ(upd.bl.e,D.bl.e)){D.bl=Object.assign({},D.bl,{t:upd.bl.t});blPutLocal(I.t+':'+I.bl,D.bl);delete upd.bl;}
+  chkSet(mk,{lc:Date.now(),rbU:''});
+  let o={changed:false,blocked:false,msg:''};
+  const had=Object.keys(upd).length>0;
+  if(had)o=applyUpdate(kind,id,D,upd,condFn);
+  res.changed=o.changed;
+  if(o.blocked)res.msg='The new list looks incomplete, so your current list was kept.';
+  else if(o.changed)res.msg=o.msg+'.';
+  else if(had)res.msg='Parts list updated. Your ticks are unchanged.';
+  else if(neterr)res.msg='Could not reach the parts server. Your list is unchanged.';
+  else res.msg='Already up to date.'+(blSkipped?' BrickLink was checked less than an hour ago.':'');
+  return res;
 }
 // ---------- building the lines ----------
 const isSheetName=n=>/^sticker sheet/i.test(n||'');
@@ -241,7 +430,7 @@ function mount(slot,kind,id,getCond,onChange,opts){opts=opts||{};
   const el=document.createElement('div');el.className='pl';el.dataset.id=kind+':'+id;
   el.innerHTML=`<div class="pl-load"><span class="pl-spin"></span>Loading parts list…</div>`;
   slot.replaceWith(el);
-  let M=null,onlyMiss=false,grp='color';
+  let M=null,onlyMiss=false,grp='color',status='',busy=false;
   const cond=()=>{try{return getCond?getCond():'';}catch(e){return '';}};
   const head=()=>{
     const r=rec(kind,id),s=tally(M,r,cond()),started=started_(r,cond()),fl=s.F?` and ${s.F} minifig${s.F>1?'s':''}`:'';
@@ -263,6 +452,14 @@ function mount(slot,kind,id,getCond,onChange,opts){opts=opts||{};
   const figLinesMissing=()=>{const r=rec(kind,id),c=cond();return M.lines.filter(o=>o.fig&&have(r,o,c)<o.q).length;};
   const groups=()=>{const g=new Map();for(const o of M.lines){const key=o.fig?'Minifigs':o.sheet?'Extras':grp==='color'?o.col.n:o.grp;if(!g.has(key))g.set(key,{c:(o.sheet||o.fig)?null:(grp==='color'?o.col:null),L:[]});g.get(key).L.push(o);}
     const arr=[...g.entries()];arr.sort((a,b)=>(b[0]==='Minifigs')-(a[0]==='Minifigs')||(a[0]==='Extras')-(b[0]==='Extras')||b[1].L.length-a[1].L.length||a[0].localeCompare(b[0]));return arr;};
+  // lines that left the list while you had them ticked or part-counted: shown, never deleted
+  const leftHTML=()=>{
+    const r=rec(kind,id);if(!r||!r.nl)return '';
+    const live=new Set(M.lines.map(o=>o.k)),ks=Object.keys(r.nl).filter(k=>!live.has(k));if(!ks.length)return '';
+    const rows=ks.map(k=>{const x=r.nl[k]||{},h=Math.max(0,(k in r.h?r.h[k]:x.h)|0),q=Math.max(1,x.q|0);
+      return `<div class="pl-r pl-nl" data-nl="${H(k)}"><span class="pl-nlmk" aria-hidden="true"></span><span class="pl-im"><img alt="" loading="lazy" decoding="async" src="${H(x.i||'')}" onerror="this.style.visibility='hidden'"></span><div class="pl-t"><b>${H(x.n||x.no||k)}</b><small>${x.sh?'Sticker sheet':`${x.rgb?swatch({rgb:x.rgb}):''}${H(x.c||'')}`} · ${H(x.no||'')}${x.st?` · with sticker ${H(x.st)}`:''}</small></div><div class="pl-nlc"><output>${h}/${q}</output></div></div>`;}).join('');
+    return `<section class="pl-g pl-nlg"><h5>No longer in list <span>${ks.length}</span><em class="pl-exn">These left the list when it was refreshed. Your counts are kept, but they are not counted as parts of this set.</em></h5>${rows}</section>`;
+  };
   const paintList=()=>{
     const go=()=>{
       const r=rec(kind,id),c=cond();let html='',shown=0;
@@ -270,7 +467,7 @@ function mount(slot,kind,id,getCond,onChange,opts){opts=opts||{};
         const rows=g.L.filter(o=>!onlyMiss||(!o.sheet&&have(r,o,c)<o.q&&!(o.fig&&!(r&&r.ps&&!r.fq))));if(!rows.length)continue;shown+=rows.length;
         html+=`<section class="pl-g"><h5>${g.c?swatch(g.c):''}${H(name)} <span>${rows.length}</span>${name==='Extras'?'<em class="pl-exn">Not counted as missing. Tick if you still have it.</em>':''}</h5>${rows.map(o=>rowHTML(o,have(r,o,c),!!(r&&r.sa&&r.sa[o.k]))).join('')}</section>`;
       }
-      el.querySelector('.pl-list').innerHTML=html||`<p class="pl-empty">${onlyMiss?'Nothing missing. This one is complete.':'No parts listed.'}</p>`;
+      el.querySelector('.pl-list').innerHTML=(html||`<p class="pl-empty">${onlyMiss?'Nothing missing. This one is complete.':'No parts listed.'}</p>`)+leftHTML();
     };
     if(window.StudCollEdit&&StudCollEdit.holdScroll)StudCollEdit.holdScroll(go);else go();
   };
@@ -280,15 +477,18 @@ function mount(slot,kind,id,getCond,onChange,opts){opts=opts||{};
     if(row){if(onlyMiss&&r.h[o.k]>=o.q){row.classList.add('done');row.querySelector('.pl-ck').setAttribute('aria-checked','true');setTimeout(()=>{if(row.isConnected&&onlyMiss&&have(rec(kind,id),o,cond())>=o.q)row.remove();},450);}
       else{const tmp=document.createElement('div');tmp.innerHTML=rowHTML(o,have(r,o,cond()),!!(r.sa&&r.sa[o.k]));row.replaceWith(tmp.firstChild);}}
     changed(o.fig);};
+  // "Checked Dec 3, 2026. Last update: 3 parts added, 1 changed." (this device's check log, not part of your collection)
+  const chkLine=()=>{if(status)return status;const c=chkGet(kind+':'+id),d=c.lc?new Date(c.lc).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}):'';
+    return (d?`Checked ${d}. `:'')+(c.n?`Last update: ${c.n}.`:'');};
   const paint=()=>{
     const src=M.src==='bl'?`BrickLink inventory, fetched with your BrickLink keys${M.date?' on '+H(M.date):''} and saved on this device${M.hasStickers?'. Stickered parts are paired with their plain part':''}`:`Rebrickable inventory (plain parts and sticker sheets)${blKeys()?'':'. Connect BrickLink on the Value tab to see stickered parts'}`;
     const bar=opts.saveBar||(opts.onSave?'both':'none');
     const sv_=(opts.onSave&&bar!=='none')?`<button type="button" class="pl-btn pl-save" data-plsave>${SAVE_IC}${H(opts.saveLabel||'Save parts list')}</button>`:'';
     el.innerHTML=`${sv_&&bar!=='bottom'?`<div class="pl-savebar pl-top">${sv_}<span>Ticks save as you go. This button also saves the quantity and condition above.</span></div>`:''}<div class="pl-head"></div>
-<div class="pl-tools"><button type="button" class="pl-btn" data-all="1">Check all</button><button type="button" class="pl-btn" data-all="0">Uncheck all</button><button type="button" class="pl-btn pl-only" aria-pressed="${onlyMiss}"></button>
+<div class="pl-tools"><button type="button" class="pl-btn" data-all="1">Check all</button><button type="button" class="pl-btn" data-all="0">Uncheck all</button><button type="button" class="pl-btn pl-only" aria-pressed="${onlyMiss}"></button><button type="button" class="pl-btn pl-refresh" data-refresh>Refresh list</button>
 <label class="pl-grp">Group <select data-grp><option value="color">Color</option><option value="type">Type</option></select></label></div>
 <div class="pl-list"></div>
-${sv_&&bar!=='top'?`<div class="pl-savebar pl-bot">${sv_}</div>`:''}<div class="pl-foot"><button type="button" class="pl-btn" data-wl hidden>BrickLink Wanted List (XML)</button><span>${src?`Parts list: ${src}. Spare parts not included.`:'No parts list for this item yet.'}${M.lines.some(o=>o.fig)?' Ticked minifigs count as yours on the Figs tab (from sets).':''}</span></div>`;
+${sv_&&bar!=='top'?`<div class="pl-savebar pl-bot">${sv_}</div>`:''}<div class="pl-foot"><button type="button" class="pl-btn" data-wl hidden>BrickLink Wanted List (XML)</button><span>${src?`Parts list: ${src}. Spare parts not included.`:'No parts list for this item yet.'}${M.lines.some(o=>o.fig)?' Ticked minifigs count as yours on the Figs tab (from sets).':''}</span><span class="pl-chk" role="status">${H(chkLine())}</span></div>`;
     el.querySelector('[data-grp]').value=grp;
     paintHead();paintList();
   };
@@ -318,7 +518,7 @@ ${sv_&&bar!=='top'?`<div class="pl-savebar pl-bot">${sv_}</div>`:''}<div class="
   };
   const needsAsk=fill=>fill?hasProgress():M.lines.some(o=>have(rec(kind,id),o,cond())>0);
   const applyAll=(fill,prev)=>{
-    const r=ensure(kind,id,cond());r.b=+fill;r.fb=r.b;r.h={};r.ps=1;delete r.fq;
+    const r=ensure(kind,id,cond());r.b=+fill;r.fb=r.b;const keep={};for(const k in (r.nl||{}))if(k in r.h)keep[k]=r.h[k];r.h=keep;r.ps=1;delete r.fq;
     changed(true);paintList();
     showPlUndo(fill?'All parts checked.':'All parts unchecked.',()=>{
       restoreCounts(prev);
@@ -354,6 +554,7 @@ ${sv_&&bar!=='top'?`<div class="pl-savebar pl-bot">${sv_}</div>`:''}<div class="
       if(d){setHave(o,h+(+d.dataset.d));return;}
       if(t.closest('.pl-ck')){setHave(o,h>=o.q?0:o.q);return;} // only the fill checkbox fills the count
       return;}
+    if(t.closest('[data-refresh]')){doRefresh();return;}
     const a=t.closest('[data-all]');
     if(a){onAll(+a.dataset.all===1);return;}
     if(t.closest('.pl-only')){onlyMiss=!onlyMiss;t.closest('.pl-only').setAttribute('aria-pressed',onlyMiss);paintHead();paintList();return;}
@@ -361,11 +562,27 @@ ${sv_&&bar!=='top'?`<div class="pl-savebar pl-bot">${sv_}</div>`:''}<div class="
     if(t.closest('[data-plsave]')){flush();if(opts.onSave)opts.onSave();return;}
   });
   el.addEventListener('change',e=>{if(e.target.matches('[data-grp]')){grp=e.target.value;paintList();}});
-  const ready=D=>{if(!el.isConnected&&!el.parentNode)return;M=build(D,kind,id);const r=rec(kind,id);if(r){migrate(r,M);storeSummary(kind,id,M,cond());}paint();onChange&&onChange({});};
-  load(kind,id,ready).then(D=>{if(!D&&!figNeeds(kind,id).length){el.innerHTML=`<p class="pl-empty">No parts list for this ${kind==='set'?'set':'minifig'} yet.</p>`;return;}ready(D);})
+  // after a change: the short note with Undo (restores the old record and the old list)
+  const showUpd=D=>{const u=D&&D._upd;if(!u)return;D._upd=null;
+    showPlUndo(u.msg+'.',()=>{u.undo();if(el.isConnected){M=build(D,kind,id);const r=rec(kind,id);if(r)storeSummary(kind,id,M,cond());status='Update undone.';paint();onChange&&onChange({});if(opts.onDirty)opts.onDirty();}});};
+  const ready=D=>{if(!el.isConnected&&!el.parentNode)return;M=build(D,kind,id);const r=rec(kind,id);if(r){migrate(r,M);storeSummary(kind,id,M,cond());}paint();onChange&&onChange({});showUpd(D);};
+  const doRefresh=async()=>{
+    if(busy||!M)return;busy=true;closePlUndo();
+    const b=el.querySelector('[data-refresh]');if(b){b.disabled=true;b.textContent='Checking…';}
+    let res={msg:'Could not reach the parts server. Your list is unchanged.'};
+    try{
+      let D=MEM.get(kind+':'+id);if(!D)D=await load(kind,id,null,cond);
+      if(D){res=await refreshNow(kind,id,D,cond);status=res.msg;if(el.isConnected||el.parentNode){ready(D);if(opts.onDirty&&res.changed)opts.onDirty();}}
+      else status='No parts list for this '+(kind==='set'?'set':'minifig')+' yet.';
+    }catch(e){status=res.msg;}
+    busy=false;
+    if(el.isConnected){const b2=el.querySelector('[data-refresh]');if(b2){b2.disabled=false;b2.textContent='Refresh list';}const c=el.querySelector('.pl-chk');if(c)c.textContent=chkLine();}
+  };
+  const retry=()=>{MEM.delete(kind+':'+id);const s=document.createElement('div');el.replaceWith(s);mount(s,kind,id,getCond,onChange,opts);};
+  load(kind,id,ready,cond).then(D=>{if(!D&&!figNeeds(kind,id).length){el.innerHTML=`<p class="pl-empty">No parts list for this ${kind==='set'?'set':'minifig'} yet. <button type="button" class="pl-btn" data-retry>Check again</button></p>`;const b=el.querySelector('[data-retry]');if(b)b.onclick=retry;return;}ready(D);})
     .catch(err=>{if(figNeeds(kind,id).length){ready(null);const f=el.querySelector('.pl-foot span');if(f)f.textContent=(err.message||'Could not load the parts list.')+' The minifigs above can still be ticked.';return;}
       el.innerHTML=`<p class="pl-empty">${H(err.message||'Could not load the parts list.')} <button type="button" class="pl-btn" data-retry>Try again</button></p>`;
-      const b=el.querySelector('[data-retry]');if(b)b.onclick=()=>{MEM.delete(kind+':'+id);const s=document.createElement('div');el.replaceWith(s);mount(s,kind,id,getCond,onChange,opts);};});
+      const b=el.querySelector('[data-retry]');if(b)b.onclick=retry;});
   el.refreshCond=()=>{if(M){paintHead();paintList();}};
   return el;
 }
@@ -387,10 +604,14 @@ function wanted(kind,id,M,cond){
 }
 
 // ---------- export / import (one CSV column, compact JSON) ----------
-function exportField(kind,id){const r=rec(kind,id);if(!r)return '';const o={b:r.b};if(Object.keys(r.h).length)o.h=r.h;if(r.sa&&Object.keys(r.sa).length)o.sa=r.sa;if(r.src)o.src=r.src;o.ps=r.ps?1:0;if(r.fb)o.fb=1;if(r.fq)o.fq=1;if(r.s)o.s=r.s;return JSON.stringify(o);}
+function exportField(kind,id){const r=rec(kind,id);if(!r)return '';const o={b:r.b};if(Object.keys(r.h).length)o.h=r.h;if(r.sa&&Object.keys(r.sa).length)o.sa=r.sa;if(r.src)o.src=r.src;o.ps=r.ps?1:0;if(r.fb)o.fb=1;if(r.fq)o.fq=1;if(r.s)o.s=r.s;if(r.nl&&Object.keys(r.nl).length)o.nl=r.nl;return JSON.stringify(o);}
 function importField(kind,id,txt){if(rec(kind,id))return false;let o;try{o=JSON.parse(txt);}catch(e){return false;}if(!o||typeof o!=='object')return false;
   const clean={b:o.b?1:0,h:{},sa:{},t:Date.now(),v2:1,v3:1};for(const k in (o.h||{})){const n=parseInt(o.h[k],10);if(n>=0&&k.length<80)clean.h[k]=n;}for(const k in (o.sa||{}))if(k.length<80)clean.sa[k]=1;
   if(o.src==='bl'||o.src==='rb')clean.src=o.src;clean.ps=o.ps||!('ps' in o)?1:0;if(o.fb&&o.ps)clean.fb=1;if(o.fq||!("ps" in o))clean.fq=1;if(!clean.ps)delete clean.ps;if(o.s&&typeof o.s==='object'){const s={};for(const f of ['m','l','k','n','L','F','f'])s[f]=Math.max(0,parseInt(o.s[f],10)||0);clean.s=s;}
+  if(o.nl&&typeof o.nl==='object'){const nl={};for(const k in o.nl){const x=o.nl[k];if(k.length>=80||!x||typeof x!=='object')continue;
+      const t=v=>String(v==null?'':v).slice(0,120);const e={no:t(x.no),n:t(x.n),c:t(x.c),cb:x.cb==null?null:(parseInt(x.cb,10)||0),rgb:/^[0-9A-Fa-f]{6}$/.test(String(x.rgb))?String(x.rgb):'',q:Math.max(1,parseInt(x.q,10)||1),h:Math.max(0,parseInt(x.h,10)||0),t:Date.now(),i:/^https:\/\/(cdn\.rebrickable\.com|img\.bricklink\.com)\//.test(String(x.i))?String(x.i):''};
+      if(x.sh)e.sh=1;if(x.st)e.st=t(x.st);nl[k]=e;if(!(k in clean.h))clean.h[k]=e.h;}
+    if(Object.keys(nl).length)clean.nl=nl;}
   bag(kind)[id]=clean;save();return true;}
 function clear(kind,id){delete bag(kind)[id];save();}
 
@@ -461,6 +682,11 @@ const css=document.createElement('style');css.textContent=`
 .pl-undo{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:85;background:#05131D;color:#F2F3F2;border:2px solid #F2CD37;border-radius:8px;padding:10px 12px;font-weight:700;font-size:14px;max-width:min(90vw,420px);width:max-content;box-shadow:0 4px 14px rgba(0,0,0,.5);display:flex;align-items:center;gap:10px}
 .pl-undo-btn{background:#F2CD37;color:#05131D;border:2px solid #05131D;font-weight:800;min-height:44px;padding:0 14px;margin:0;flex:0 0 auto}
 @media (max-width:520px){.pl-r{grid-template-columns:44px 52px minmax(0,1fr);grid-template-areas:'ck im t' 'ck im q';padding:6px 6px 6px 6px}.pl-im{width:52px;height:52px}.pl-im img{max-width:48px;max-height:48px}.pl-q{justify-self:end}.pl-q.one{display:none}.pl-x1{display:inline}.pl-q button{width:34px;height:32px}}
+.pl-refresh[disabled]{opacity:.7;cursor:default}
+.pl-chk{display:block;color:#A0A5A9}.pl-chk:empty{display:none}
+.pl-nl{background:#2C3033;border-style:dashed}
+.pl-nlmk{grid-area:ck;width:44px;height:44px}
+.pl-nlc{grid-area:q;display:flex;align-items:center}.pl-nlc output{min-width:44px;text-align:center;font-weight:800;font-size:14px;color:#FFE68A;font-variant-numeric:tabular-nums}
 `;document.head.appendChild(css);
 
 // Start fresh (colledit.js): minifig ticks only, or every checklist. Written now, so the pagehide flush can't bring them back.
@@ -468,7 +694,7 @@ function resetFigTicks(){let n=0;for(const b of [ST.sets,ST.figs])for(const k in
     for(const x of Object.keys(r.h||{}))if(x.startsWith('fig|')){delete r.h[x];n++;}
     if(r.fb){delete r.fb;n++;}if(r.ps)r.fq=1;else delete r.fq;if(r.s)r.s.f=0;}
   clearTimeout(saveT);dirty=false;sv(LS,ST);return n;}
-function resetAll(){ST={sets:{},figs:{}};clearTimeout(saveT);dirty=false;try{localStorage.removeItem(LS);}catch(e){}MEM.clear();}
+function resetAll(){ST={sets:{},figs:{}};clearTimeout(saveT);dirty=false;try{localStorage.removeItem(LS);localStorage.removeItem(CHK);}catch(e){}MEM.clear();}
 async function missingLots(kind,id,cond){
   const D=await load(kind,id);if(!D)return [];
   const M=build(D,kind,id),r=rec(kind,id),out=[];
@@ -481,5 +707,6 @@ async function missingLots(kind,id,cond){
 }
 
 window.StudParts={loose:LOOSE,isComplete,isPartsCompleteExceptFigs,STAMP,resetFigTicks,resetAll,mount,figsOwned,started:(kind,id,cond)=>started_(rec(kind,id),cond),clearBrickLinkCopies:blClearLocal,summary,missingText,exportField,importField,clear,build,load,missingLots,showAsk:showPlAsk,showUndo:showPlUndo,wanted:(kind,id)=>{const D=MEM.get(kind+':'+id);return D?wanted(kind,id,build(D),''):null;},
+  refreshDays,_merge:mergeRec,_apply:applyUpdate,_noteText:noteText,_chk:chkAll,
   _state:()=>JSON.parse(JSON.stringify(ST)),flush,_flush:flush};
 })();

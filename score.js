@@ -63,6 +63,7 @@ function fracOf(a){
 }
 
 function medalInner(a){
+  if(a&&a.art)return `<span class="ach-medal">${a.art}</span>`; // Batch 5: inline LEGO-style SVG badges (ach5.js)
   const fb=`<svg class="ach-fb" viewBox="0 0 40 40" aria-hidden="true"><rect x="8" y="8" width="10" height="7" rx="1.4" fill="#CDAE2E" stroke="#05131D" stroke-width="1.2"/><rect x="22" y="8" width="10" height="7" rx="1.4" fill="#CDAE2E" stroke="#05131D" stroke-width="1.2"/><rect x="6" y="14" width="28" height="20" rx="3" fill="#F2CD37" stroke="#05131D" stroke-width="1.4"/><rect x="7.4" y="15.4" width="25.2" height="3" rx="1.2" fill="#F6DE7D"/></svg>`;
   if(/^th\d+$/.test(a.id)&&typeof themeIconSlug==='function'){
     const slug=themeIconSlug(a.id.slice(2));
@@ -98,6 +99,7 @@ function bannerHTML(a,sys,dates){
   bits.push(`<div class="ach-ban-top"><span class="ach-ban-medal">${medalInner(a)}</span><div class="ach-ban-head"><h3>${H(a.title)}</h3><div class="ach-ban-meta"><span class="pill" style="background:${m.bg};color:${m.fg}">${H(pointsLabel(a,sys))}</span><span class="ach-ban-state">${unlocked?'Unlocked':'Locked'}${unlocked&&date?' · '+H(niceDate(date)):''}</span></div></div><button type="button" class="ach-ban-x" data-ach-close="${H(sys)}" aria-label="Close">${H('×')}</button></div>`);
   if(a.desc)bits.push(`<p class="ach-ban-desc">${H(a.desc)}</p><p class="ach-ban-how"><span class="ach-ban-k">How to earn it</span> ${H(a.desc)}</p>`);
   if(f)bits.push(`<div class="ach-ban-prog"><span class="ach-ban-k">Progress</span> <span class="bar"><span style="width:${(100*f.pct).toFixed(1)}%"></span></span> <span>${H(f.progress.toLocaleString())} / ${H(f.goal.toLocaleString())}</span></div>`);
+  if(a.lore)bits.push(`<p class="ach-ban-lore"><span class="ach-ban-k">The story</span> ${H(a.lore)}</p>`);
   if(a.winner)bits.push(`<p class="ach-ban-rel"><span class="ach-ban-k">${/fig/i.test(sys)||/fig|minifig/i.test(a.desc||'')?'Related':'Related'}</span> ${H(a.winner)}</p>`);
   return bits.join('');
 }

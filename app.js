@@ -119,6 +119,7 @@ function badgeFallback(el){const p=el.parentNode;if(p&&p.dataset.fallback)p.text
 const THEME_ICONS={1:'technic',52:'city',126:'space',130:'space',147:'pirates',158:'star_wars',186:'castle',246:'harry_potter',307:'aqua_raiders',310:'aqua_raiders',324:'bionicle',389:'exo_force',435:'ninjago',442:'rock_raiders',494:'friends',535:'cmf',576:'ideas',577:'minecraft',602:'jurassic_world',673:'creator_expert',695:'super_heroes',696:'super_heroes',721:'creator_expert',776:'pokemon'};
 function themeIconSlug(tid){let id=String(tid),n=0;while(id&&id!=='null'&&n<12){if(THEME_ICONS[id])return THEME_ICONS[id];const t=typeof THEMES!=='undefined'?THEMES[id]:null;id=t&&t[1]!=null?String(t[1]):'';n++;}return 'generic';}
 function badgeHTML(a){
+  if(a.art)return `<div class="icon medal">${a.art}</div>`; // Batch 5 SVG art (ach5.js)
   const fb=esc(a.icon);
   if(/^th\d+$/.test(a.id)){
     const slug=themeIconSlug(a.id.slice(2));
