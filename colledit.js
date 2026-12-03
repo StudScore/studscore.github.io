@@ -781,7 +781,7 @@ function goTo(kind,id){
   if(typeof goTab==='function')goTab(tab);
   const sel=kind==='set'?`#mysets .setcard[data-num="${CSS.escape(id)}"]`:`#myfigs .figcard[data-id="${CSS.escape(id)}"]`;
   let c=document.querySelector(sel);
-  if(!c){try{if(kind==='set'){setShowAll=true;}else{figShowAll=true;}render(owned);}catch(e){}c=document.querySelector(sel);}
+  if(!c){try{if(kind==='set'){setShowAll=true;}else{figShowAll=true;if(typeof figQ!=='undefined')figQ='';}render(owned);}catch(e){}c=document.querySelector(sel);}
   if(c)setTimeout(()=>{c.scrollIntoView({block:'center',behavior:'smooth'});c.classList.remove('ce-flash');void c.offsetWidth;c.classList.add('ce-flash');},60);
 }
 

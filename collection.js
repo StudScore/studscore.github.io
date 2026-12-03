@@ -210,7 +210,7 @@ const tile=(v,l,d,t)=>`<div class="cx-tile ${t?'t'+t:''}"><div class="v">${v}</d
 const table=(cols,rows,rAlign)=>`<div class="cx-tw"><table class="cx-t"><thead><tr>${cols.map((c,i)=>`<th class="${rAlign&&rAlign[i]?'r':''}">${c}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 const bars=(entries,max,fmt)=>entries.map(([k,v,extra])=>`<div class="cx-brow"><span><b>${E(k)}</b></span><span class="muted">${fmt?fmt(v):v}${extra?' · '+extra:''}</span><div class="cx-bar"><div style="width:${max?100*v/max:0}%"></div></div></div>`).join('');
 const nSets=v=>v+(v===1?' set':' sets');
-const EMPTY_HIST='Your value history builds as you come back: each visit with values saves a dated checkpoint on this device. Full month-by-month history comes with the price feed.';
+const EMPTY_HIST='Your value history builds as you come back: each visit with values saves a dated checkpoint on this device. Connect BrickLink on this tab to look up prices with your own keys, or type your own value on a set, so there is something to track.';
 
 // Minifigs: loose/imported figs plus figs packed in owned sets (app.js allFigs, merged by fig id so nothing counts twice).
 // Falls back to import-only figs if app.js has no allFigs.
@@ -276,7 +276,7 @@ function snapshotHTML(list,cur){
   h+=tile(sets.toLocaleString(),'Sets owned',`${list.length.toLocaleString()} different sets`);
   h+=tile(pcs.toLocaleString(),'Pieces in sets','official counts, Rebrickable');
   h+=T.n?tile(money(T.v,cur),'Estimated value',`${T.n} of ${list.length} sets valued · ${E(srcText(T.srcs))}${T.other?` · ${T.other} in other currencies not counted`:''}${T.ex&&!/example/i.test(srcText(T.srcs))?' · EXAMPLE DATA':''}`)
-        :tile('Coming soon','Estimated value','No values yet. Add them from your file or the set popup, or wait for the price feed.');
+        :tile('No values yet','Estimated value','Connect BrickLink on this tab to match prices with your own keys, type your own value on a set, or upload a file with value columns.');
   if(figs)h+=tile(figs.toLocaleString(),'Minifigs',`${FC.uniq.toLocaleString()} different${FC.inSets?` · ${FC.loose?FC.loose.toLocaleString()+' loose + ':''}${FC.inSets.toLocaleString()} in your sets`:' · loose'}`);
   h+=tile(String(thE.length),'Themes',thE.length?`${E(thE[0][0])} leads with ${thE[0][1].n} set${thE[0][1].n>1?'s':''}`:'');
   if(costN)h+=tile(money(cost,cur),'What you paid',`${costN} of ${list.length} sets have a cost${T.n?'':''}`);
@@ -305,7 +305,7 @@ function renderValue(){
   const el=document.getElementById('cx-value');if(!el||!LAST)return;const {list,cur}=LAST;
   const M0=model(list);
   let h=`<h2>Value history</h2>`;
-  if(!M0){h+=`<div class="cx-empty"><b>No value history yet.</b> StudScore doesn't have a price feed yet (it's coming). ${EMPTY_HIST}<br><br>To start now: upload a BrickLink inventory with prices, a Brickset export with value columns, or any CSV with a <i>value</i> or <i>price paid</i> column. You can also tap a set in My Sets and enter your own estimate.</div>`;
+  if(!M0){h+=`<div class="cx-empty"><b>No value history yet.</b> ${EMPTY_HIST}<br><br>To get values: connect BrickLink on this tab with your own keys, upload a BrickLink inventory with prices, a Brickset export with value columns, or any CSV with a <i>value</i> or <i>price paid</i> column. You can also tap a set in My Sets and enter your own estimate.</div>`;
     h+=`<h3>Top movers, last 12 months</h3><div class="cx-empty">Needs a year of values. ${EMPTY_HIST}</div><h3>Value checkpoints</h3><div class="cx-empty">Each time you come back with values, StudScore keeps the earlier value of each set here to compare with today. ${EMPTY_HIST}</div>`;
     el.innerHTML=h;return;}
   const M=derive(M0),P=M.P,L=P[P.length-1],F=P[0],isM=M.kind==='feed';
@@ -339,7 +339,7 @@ function renderValue(){
   h+=`<div class="cx-ctl"><label for="cx-pick">Look up a ${M.unit}</label><select id="cx-pick">${P.map(p=>`<option value="${p.t}">${p.label}</option>`).reverse().join('')}</select></div><div id="cx-props"></div>`;
   // explainer
   h+=`<p class="cx-note">${isM?`This line uses ${E(M.basis||'')} values from ${E(M.src)}${M.example?'. These are EXAMPLE DATA, not real prices':''}. Each point is that month's value for the sets you own, times how many you own. Months with no price hold the last value (${M.carried.toLocaleString()} set-months held); nothing is filled in between.`
-    :`Each point is a checkpoint StudScore saved on this device on a day you opened it with values (from your file, your own entries, or the price feed). Your history stays on this phone or computer and isn't uploaded.`} Sets join the line when their history starts, so a jump can mean a set joined, not that prices moved${M.coreDiffers?`. The dashed line keeps the same ${M.core.length} sets from ${F.label} so you can see real price movement`:''}. Values are estimates, not offers.</p>`;
+    :`Each point is a checkpoint StudScore saved on this device on a day you opened it with values (from your file, your own entries, or BrickLink prices you looked up). Your history stays on this phone or computer and isn't uploaded.`} Sets join the line when their history starts, so a jump can mean a set joined, not that prices moved${M.coreDiffers?`. The dashed line keeps the same ${M.core.length} sets from ${F.label} so you can see real price movement`:''}. Values are estimates, not offers.</p>`;
   h+=moversHTML(M,list)+checkpointsHTML(M,list);
   el.innerHTML=h;
   el.querySelectorAll('[data-r]').forEach(x=>x.onclick=()=>{cxRange=x.dataset.r;renderValue();});
@@ -459,20 +459,22 @@ function sourcesHTML(list){
   const T=totals(list,LAST.cur);const li=[`Set facts (names, years, piece counts, themes): <a href="https://rebrickable.com/downloads/" target="_blank" rel="noopener">Rebrickable</a> database export.`];
   if(META)li.push(`Your collection: ${E(META.fmt)} upload, read ${fmtD(META.loaded)}. It stays on this device.`);
   if(T.n)li.push(`Values: ${E(srcText(T.srcs))}. Values are estimates, not offers. Sealed sets use the new value and opened sets the used value when both are available.`);
-  else li.push('Values: none yet. A price feed is coming; until then, values come from your own file or entries.');
+  else li.push('Values: none yet. Values come from BrickLink prices you look up with your own keys, from your own entries, or from your file. Community prices, when shared, show in their own box on this tab.');
   if(PRICES){const u=/^https?:\/\//.test(String(PRICES.source_url||''))?PRICES.source_url:null,nm=E(PRICES.source||'Price feed');
     li.push(`Prices: ${u?`<a href="${E(u)}" target="_blank" rel="noopener">${nm}</a>`:nm}${PRICES.updated?', updated '+fmtD(PRICES.updated):''}, in ${E(PRICES.currency||'USD')}${PRICES.example?' (EXAMPLE DATA, not real prices)':''}.`);}
   if(PH)li.push(`Value history: monthly ${E(PH.basis)} values from ${E(PH.source)}. Months with no price hold the last value; nothing is filled in between.`);
-  li.push('Checkpoints and your own value entries are saved in this browser only. <button id="cx-reset" style="font-size:12px;padding:4px 8px">Clear saved values</button>');
+  li.push('Community prices: sharing is off unless you turn on "Share my prices anonymously" on the Value tab. When it is on, only the item number, new or used, the price paid or sold, and the month are sent. Your name, collection, totals, and value or asking-price columns never leave this device, and an item shows a community price only after 3 different people have backed it.');
+  li.push('Checkpoints and your own value entries are saved in this browser only. To drop older checkpoints so all-time change starts from the 1st of this month, use <a href="#value" data-vh-open>Reset history to start of month</a> on the Value tab. That does not clear your own value entries.');
   return `<h2 id="cx-sources">Sources and caveats</h2><ul class="cx-note">${li.map(x=>`<li>${x}</li>`).join('')}</ul>`;
 }
 
 // ---------- hooks into app.js (no app.js changes needed) ----------
 const _render=render;render=function(o){_render(o);try{cxRender(o);}catch(e){console.error('collection.js',e);}};
 const _load=loadCollection;loadCollection=function(text){DEMO=false;sv('studDemo',false);try{const C=parseCollection(text);META=buildMeta(text,C.format);sv(LS.meta,META);}catch(e){META=null;}return _load(text);};
+// colledit.js (in-app editing) rewrites studMeta when you change a condition in the app; this lets it refresh META without a reload
+window.StudCollection={reloadMeta(){META=ld(LS.meta,null);}};
 // capture phase: runs before app.js's demo onclick (which renders), so the demo never picks up your values or saves a checkpoint
 document.getElementById('demo').addEventListener('click',()=>{META=null;DEMO=true;sv('studDemo',true);try{localStorage.removeItem(LS.meta);}catch(e){}},true);
-document.addEventListener('click',e=>{if(e.target&&e.target.id==='cx-reset'){if(confirm('Clear saved value checkpoints and your own value entries on this device?')){try{localStorage.removeItem(LS.snaps);localStorage.removeItem(LS.user);}catch(x){}USERV={};render(owned);}}});
 const _open=openSet;openSet=function(num){_open(num);try{
   const body=document.querySelector('#setmodal .mbody');if(!body)return;const h4=[...body.querySelectorAll('h4')].find(x=>x.textContent==='Value');const p=h4&&h4.nextElementSibling;if(!p)return;
   const v=valueOf(num),e=META&&META.sets[num],mine=typeof owned!=='undefined'&&owned[num];

@@ -97,6 +97,7 @@ document.addEventListener('keydown',e=>{
   if(n)n.focus();
 });
 
+let figQ=''; // Figs search words (Batch Polish): number, name, theme or the set it comes from
 let figSort='theme',figShow='all'; // figShow: all | loose | sets (Figs tab filter)
 
 function figYearParts(id){
@@ -136,10 +137,12 @@ function renderFigsSorted(){
   const allRows=rows.length,show=figShow==='loose'?'loose':figShow==='sets'?'sets':'all';
   if(show==='loose')rows.splice(0,rows.length,...rows.filter(f=>(f.loose||0)>0));
   else if(show==='sets')rows.splice(0,rows.length,...rows.filter(f=>(f.qty||0)>(f.loose||0)));
-  const LIMIT=30,shown=figShowAll?rows:rows.slice(0,LIMIT);
+  const baseN=rows.length,qt=figQ.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if(qt.length)rows.splice(0,rows.length,...rows.filter(f=>{const fr=typeof figFromTxt==='function'?figFromTxt(f):'';const hay=(f.id+' '+(f.name||'')+' '+(f.theme||'')+' '+fr).toLowerCase();return qt.every(t=>hay.indexOf(t)>=0);}));
+  const LIMIT=30,shown=(figShowAll||qt.length)?rows:rows.slice(0,LIMIT);
   let html='',last=null;
   for(const f of shown){
-    if(sort==='theme'&&f.theme!==last){html+=`<div class="setgroup">${E(f.theme)}</div>`;last=f.theme;}
+    if(sort=='theme'&&f.theme!==last){html+=`<div class="setgroup">${E(f.theme)}</div>`;last=f.theme;}
     const from=typeof figFromTxt==='function'?figFromTxt(f):'';
     let mid=f.id;if(typeof FIGMETA!=='undefined'&&!FIGMETA[mid]&&typeof figIds==='function'){try{mid=figIds(mid).fig||mid;}catch(e){}}const meta=typeof figMetaTxt==='function'?figMetaTxt(mid):'';
     const img=typeof figImg==='function'?figImg(f.id):'';
@@ -147,11 +150,14 @@ function renderFigsSorted(){
   }
   el.innerHTML=`<h3>My Minifigs (${allRows})</h3><div class="setctl"><label class="muted small">Sort by</label><select id="figsort">
 <option value="theme">Theme</option><option value="year_old">Year (oldest first)</option><option value="year_new">Year (newest first)</option><option value="pieces">Piece count</option></select>
+<input type="search" id="figq" class="fig-q" placeholder="Minifig number or name" aria-label="Search minifigs" autocomplete="off" enterkeyhint="search" value="${E(figQ)}"><span class="muted small" aria-live="polite">${rows.length} of ${baseN}</span>
 <span style="display:inline-flex;gap:8px;align-items:center;white-space:nowrap"><label class="muted small" for="figshow">Show</label><select id="figshow"><option value="all">All (${allRows})</option><option value="loose">Loose (${nLoose})</option><option value="sets">From sets (${nSets})</option></select></span></div>
-${!rows.length?`<p class="muted">${show==='loose'?'No loose minifigs yet. Upload a BrickLink file with minifig rows, or tap Add a minifig.':'No minifigs from sets yet. Open a set and tick the minifigs you have in its Parts checklist.'}</p>`:''}
-<div class="sets">${html}</div>${rows.length>LIMIT?`<button id="figmore">${figShowAll?'Show fewer':'Show all '+rows.length+' minifigs'}</button>`:''}`;
+${!rows.length&&qt.length?`<p class="muted">No minifigs match “${E(figQ.trim())}”.</p>`:''}
+${!rows.length&&!qt.length?`<p class="muted">${show==='loose'?'No loose minifigs yet. Upload a BrickLink file with minifig rows, or tap Add a minifig.':'No minifigs from sets yet. Open a set and tick the minifigs you have in its Parts checklist.'}</p>`:''}
+<div class="sets">${html}</div>${rows.length>LIMIT&&!qt.length?`<button id="figmore">${figShowAll?'Show fewer':'Show all '+rows.length+' minifigs'}</button>`:''}`;
   const sel=document.getElementById('figsort');if(sel){sel.value=sort;sel.onchange=()=>{figSort=sel.value;renderFigs();};}
   const shw=document.getElementById('figshow');if(shw){shw.value=show;shw.onchange=()=>{figShow=shw.value;figShowAll=false;renderFigs();};}
+  const fq=document.getElementById('figq');if(fq)fq.oninput=()=>{figQ=fq.value;const pos=fq.selectionStart;renderFigs();const n=document.getElementById('figq');if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}}};
   const m=document.getElementById('figmore');if(m)m.onclick=()=>{figShowAll=!figShowAll;renderFigs();};
   mountSwitch(el);
   bindFigCards(el);

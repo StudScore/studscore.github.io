@@ -415,6 +415,12 @@ function enhancePopup(modal){
   }
 }
 
+// Search inside Wishlists (Batch Polish): filters the items of whichever list is open; the same words stay applied when you switch lists.
+let wq='';
+function wlMatch(it,qs){
+  const hay=[it.name,it.id,it.color,it.note,it.kind,it.from&&(setNameOf(it.from)||it.from),itemTheme(it)].filter(Boolean).join(' ').toLowerCase();
+  return qs.every(t=>hay.indexOf(t)>=0);
+}
 function paint(skipMiss){
   const box=document.getElementById('wishbox');if(!box)return;
   if(!isAuto(sel)&&!listById(sel))sel=AUTO;
@@ -425,7 +431,7 @@ function paint(skipMiss){
 <button type="button" class="wl-navi${sel===AUTO?' on':''}" data-wl-sel="${AUTO}" role="listitem" aria-current="${sel===AUTO?'true':'false'}"><span class="wl-navn">Missing parts</span><small>Live · read-only</small></button>
 <button type="button" class="wl-navi${sel===AUTO_FIGS?' on':''}" data-wl-sel="${AUTO_FIGS}" role="listitem" aria-current="${sel===AUTO_FIGS?'true':'false'}"><span class="wl-navn">Missing figs</span><small>Live · read-only</small></button>
 ${lists.map((l,i)=>`<div class="wl-navrow${sel===l.id?' on':''}" role="listitem">
-<button type="button" class="wl-navi${sel===l.id?' on':''}" data-wl-sel="${H(l.id)}" aria-current="${sel===l.id?'true':'false'}"><span class="wl-navn">${H(l.name)}</span><small>${l.items.length} item${l.items.length===1?'':'s'}</small></button>
+<button type="button" class="wl-navi${sel===l.id?' on':''}" data-wl-sel="${H(l.id)}" aria-current="${sel===l.id?'true':'false'}"><span class="wl-navn">${H(l.name)}</span><small>${wq.trim()?l.items.filter(x=>wlMatch(x,wq.trim().toLowerCase().split(/\s+/))).length+' of '+l.items.length+' match':l.items.length+' item'+(l.items.length===1?'':'s')}</small></button>
 <span class="wl-ord"><button type="button" data-wl-up="${H(l.id)}" ${i===0?'disabled':''} aria-label="Move “${H(l.name)}” up">↑</button><button type="button" data-wl-dn="${H(l.id)}" ${i===lists.length-1?'disabled':''} aria-label="Move “${H(l.name)}” down">↓</button></span>
 </div>`).join('')}
 <button type="button" class="wl-new" data-wl-new>New wishlist</button>
@@ -444,6 +450,8 @@ ${lists.map((l,i)=>`<div class="wl-navrow${sel===l.id?' on':''}" role="listitem"
   }else{
     const l=listById(sel);if(l){title=l.name;items=l.items;sub=l.items.length+' item'+(l.items.length===1?'':'s')+'.';}
   }
+  const totalN=items.length,qs=wq.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if(qs.length){items=items.filter(it=>wlMatch(it,qs));if(totalN&&!items.length)sub='No items match “'+wq.trim()+'”.';}
   const groups=groupItems(items,mode);
   const tools=`<div class="wl-tools">
 <div class="wl-group" role="group" aria-label="Group items">
@@ -460,13 +468,13 @@ ${readonly?`<button type="button" class="wl-btn" data-wl-copy ${items.length?'':
 <button type="button" class="wl-btn danger" data-wl-del>Delete list</button>`}
 </div>`;
 
-  const body=groups.map(g=>`<section class="wl-g">${g.title?`<h3 class="wl-gh">${H(g.title)} <small>${g.items.length}</small></h3>`:''}
+  const body=(qs.length&&totalN&&!items.length)?`<p class="wl-empty">${H(sub)}</p>`:groups.map(g=>`<section class="wl-g">${g.title?`<h3 class="wl-gh">${H(g.title)} <small>${g.items.length}</small></h3>`:''}
 <ul class="wl-ul">${g.items.map(it=>{
   const sw=it.kind==='part'&&it.rgb?`<span class="wl-sw" style="background:#${H(String(it.rgb).replace(/^#/,''))}"></span>`:'';
   const im=itemImg(it);
   const src=im?`<img alt="" loading="lazy" src="${H(im)}" onerror="this.style.visibility='hidden'">`:'<span class="wl-ph"></span>';
   return `<li class="wl-it" data-iid="${H(it.iid||'')}">
-${readonly?'':`<label class="wl-pick"><input type="checkbox" data-wl-pick="${H(it.iid)}"></label>`}
+${readonly?'':`<label class="wl-pick"><input type="checkbox" data-wl-pick="${H(it.iid)}" aria-label="Select ${H(it.name||it.id)}"></label>`}
 <span class="wl-im">${src}</span>
 <div class="wl-tx"><b>${H(it.name||it.id)}</b><small>${sw}${H(it.kind==='part'?(it.color?(it.color+' · '):'')+it.id:it.kind==='fig'?it.id:('#'+String(it.id).replace(/-\d+$/,'')))}${it.from&&it.kind!=='set'?' · from '+H(setNameOf(it.from)||it.from):''}</small>
 ${readonly?'':`<input type="text" class="wl-note" data-wl-note="${H(it.iid)}" maxlength="240" placeholder="Note" value="${H(it.note||'')}">`}
@@ -479,6 +487,7 @@ ${readonly?`<span class="wl-qtyro">×${it.qty}</span>`:`<div class="wl-q"><butto
   const intro=isAuto(sel)?sub:'Make lists of sets, minifigs, and parts you want. Missing parts and Missing figs are always built live from your checklists.';
   box.innerHTML=`<header class="wl-head"><h2>Wishlists</h2><p class="muted">${H(intro)}</p></header>
 <div class="wl-layout">${nav}<div class="wl-main"><div class="wl-mainh"><h3>${H(title)}</h3>${tools}</div>
+<div class="wl-find"><input type="search" id="wl-q" class="wl-in" placeholder="Search this list" aria-label="Search this wishlist" autocomplete="off" enterkeyhint="search" value="${H(wq)}"><span class="muted small" aria-live="polite">${qs.length?items.length+' of '+totalN:totalN+' item'+(totalN===1?'':'s')}</span></div>
 ${readonly&&missLoading?'<p class="wl-load">Loading…</p>':''}
 ${sel!==AUTO?`<div class="wl-bulk" hidden><button type="button" class="wl-btn danger" data-wl-rmsel>Remove selected</button></div>`:''}
 ${body}</div></div>`;
@@ -488,6 +497,8 @@ ${body}</div></div>`;
 }
 
 function bind(box){
+  const wqi=box.querySelector('#wl-q');
+  if(wqi)wqi.oninput=()=>{wq=wqi.value;const pos=wqi.selectionStart;paint(true);const n=document.getElementById('wl-q');if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}}};
   box.querySelectorAll('[data-wl-sel]').forEach(b=>b.onclick=()=>{sel=b.getAttribute('data-wl-sel');paint();});
   box.querySelectorAll('[data-wl-up]').forEach(b=>b.onclick=()=>{moveList(b.getAttribute('data-wl-up'),-1);paint();});
   box.querySelectorAll('[data-wl-dn]').forEach(b=>b.onclick=()=>{moveList(b.getAttribute('data-wl-dn'),1);paint();});
@@ -585,6 +596,7 @@ css.textContent=`
 .wl-qtyro{font-weight:800}
 .wl-rm{margin:0;background:transparent;color:#F2F3F2;border:1.5px solid #8A949C;border-radius:5px;padding:4px 8px;font-weight:700;cursor:pointer;font-size:12px}
 .wl-empty,.wl-load{color:#A0A8B0}
+.wl-find{display:flex;align-items:center;gap:10px;margin:8px 0 6px}.wl-find .wl-in{border-color:#6C6E68;background:#0E2230}.wl-find .wl-in{flex:1 1 auto;width:auto;min-width:0}.wl-find .muted{white-space:nowrap}
 .wl-popacts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 12px}
 .wl-addpop,.wl-inst,.wl-mocs{display:inline-flex;align-items:center;justify-content:center;margin:0;padding:8px 12px;min-height:40px;border-radius:6px;font-weight:800;font-size:14px;text-decoration:none;cursor:pointer;border:2px solid #05131D;color:#05131D;background:#F2CD37;box-shadow:inset 0 2px 0 #FFE68A,inset 0 -2px 0 #A8861A}
 .wl-inst,.wl-mocs{background:#E4E5E2;box-shadow:inset 0 2px 0 #fff,inset 0 -2px 0 #B0B1AE}
