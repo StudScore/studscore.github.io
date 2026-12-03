@@ -180,10 +180,63 @@ function saveFigCheckpoints(){
   try{localStorage.setItem(FIG_SNAPS,JSON.stringify(snaps.slice(-730)));}catch(e){}
 }
 
-function chartSVG(W,pts,cur){
-  const H=W<400?160:190,pl=8,pr=W<400?48:58,pt=12,pb=22;
-  if(!pts||pts.length<2)return '';
-  const vals=pts.map(p=>p.v),ts=pts.map(p=>p.t);
+// ---------- two lines: New and Used ----------
+// Source order (first with 2+ points on at least one line wins): BrickLink sold averages saved on this device (blsync.js,
+// separate New and Used histories), prices.json monthly history (new, used), community prices (new, used). Only if none of those
+// exist does it fall back to your saved value checkpoints, drawn on the line that matches the item's condition. Never a price-paid line.
+const C_NEW='#F2CD37',C_USED='#36AEBF';
+const pts2=(rows,key)=>(rows||[]).map(h=>({t:tOf(h.d),d:h.d,v:+h.v})).filter(p=>p.v>0&&isFinite(p.t)).sort((a,b)=>a.t-b.t);
+function itemSeries(id,kind){
+  const out={N:[],U:[],cur:'USD',src:'',label:''};
+  if(!id)return out;
+  const isFig=kind==='fig'||(!kind&&(/^fig[:-]/i.test(String(id))||!(/-\d+$/.test(String(id)))));
+  const two=(s)=>Math.max(s.N.length,s.U.length)>=2;
+  // 1. BrickLink (new and used each have their own saved history)
+  if(!isDemo()&&window.StudBL&&typeof StudBL.history2==='function'){
+    const keys=isFig?figAliases(id).flatMap(k=>{const bare=String(k).replace(/^fig:/i,'');return ['fig:'+bare,bare];}):[id];
+    let best=null;const seen=new Set();
+    keys.forEach(key=>{if(seen.has(key))return;seen.add(key);let h=null;try{h=StudBL.history2(key);}catch(e){}
+      if(!h)return;const s={N:pts2(h.N),U:pts2(h.U),cur:h.cur||'USD'};
+      if(!best||s.N.length+s.U.length>best.N.length+best.U.length)best=s;});
+    if(best&&two(best)){
+      const all=best.N.concat(best.U).sort((a,b)=>a.t-b.t);
+      return {N:best.N,U:best.U,cur:best.cur,src:'bricklink',label:'BrickLink sold averages saved on this device, '+fmtD(all[0].d)+' to '+fmtD(all[all.length-1].d)+'.'};
+    }
+  }
+  // 2. prices.json history rows: [month, new, used]
+  const rec=priceRec(id,isFig);
+  if(rec&&Array.isArray(rec.history)&&rec.history.length){
+    const N=[],U=[];
+    rec.history.forEach(row=>{if(!Array.isArray(row)||!row[0])return;const d=String(row[0]),nv=num(row[1]),uv=num(row[2]);
+      if(nv)N.push({t:tOf(d),d,v:nv});if(uv)U.push({t:tOf(d),d,v:uv});});
+    const s={N:N.sort((a,b)=>a.t-b.t),U:U.sort((a,b)=>a.t-b.t)};
+    if(two(s)){const all=N.concat(U).sort((a,b)=>a.t-b.t),src=PRICES&&PRICES.source?PRICES.source:'price feed';
+      return {N:s.N,U:s.U,cur:(PRICES&&PRICES.currency)||'USD',src:'prices',label:'Monthly estimates from '+src+', '+fmtD(all[0].d)+' to '+fmtD(all[all.length-1].d)+'.'};}
+  }
+  // 3. community prices
+  const ci=commItem(id,isFig);
+  if(ci){
+    const h=x=>((x&&x.history)||[]).filter(r=>Array.isArray(r)&&r[1]>0&&(r[2]==null||r[2]>=3)).map(r=>({t:tOf(String(r[0])),d:String(r[0]),v:+r[1]})).sort((a,b)=>a.t-b.t);
+    const s={N:h(ci.new),U:h(ci.used)};
+    if(two(s)){const all=s.N.concat(s.U).sort((a,b)=>a.t-b.t),src=COMM&&COMM.source?COMM.source:'StudScore community';
+      return {N:s.N,U:s.U,cur:(COMM&&COMM.currency)||'USD',src:'community',label:'Community prices from '+src+', '+fmtD(all[0].d)+' to '+fmtD(all[all.length-1].d)+'.'};}
+  }
+  // 4. fall back to this device's value checkpoints (one value per visit), on the item's own condition line
+  const M=itemPoints(id,kind);
+  if(M.pts.length>=2){
+    let nu='N';try{if(window.StudBL&&StudBL.basisFor)nu=StudBL.basisFor(isFig?'fig:'+String(id).replace(/^fig:/i,''):id)==='U'?'U':'N';}catch(e){}
+    const o={N:[],U:[],cur:M.cur,src:M.src,label:M.label+' This is one line, on the '+(nu==='N'?'New':'Used')+' side, because checkpoints don\'t split New from Used.'};
+    o[nu]=M.pts.map(p=>({t:p.t,d:p.d,v:p.v}));return o;
+  }
+  return out;
+}
+const hasSeries=S=>!!S&&(S.N.length>=2||S.U.length>=2);
+const lastOf=a=>a.length?a[a.length-1]:null;
+
+function chartSVG(W,S){
+  const cur=S.cur,H=W<400?170:200,pl=8,pr=W<400?48:58,pt=12,pb=22;
+  const all=S.N.concat(S.U);if(all.length<2)return '';
+  const vals=all.map(p=>p.v),ts=all.map(p=>p.t);
   let t0=Math.min(...ts),t1=Math.max(...ts);if(t1===t0){t0-=15*864e5;t1+=15*864e5;}
   let y0=Math.min(...vals),y1=Math.max(...vals);const py=(y1-y0)*.12||y1*.1||1;y0=Math.max(0,y0-py);y1+=py;
   const X=t=>pl+(t-t0)/(t1-t0)*(W-pl-pr),Y=v=>pt+(1-(v-y0)/(y1-y0))*(H-pt-pb);
@@ -191,23 +244,94 @@ function chartSVG(W,pts,cur){
   for(let i=0;i<=3;i++){const v=y0+(y1-y0)*i/3,y=Y(v);g+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="#2B3D4A"/><text x="${W-pr+4}" y="${y+4}" fill="#D5D7D3" font-size="11">${E(money(v,cur,1))}</text>`;}
   const lab=d=>MON[d.getUTCMonth()]+' '+d.getUTCFullYear();
   g+=`<text x="${pl}" y="${H-6}" fill="#D5D7D3" font-size="11">${lab(new Date(t0))}</text><text x="${W-pr}" y="${H-6}" fill="#D5D7D3" font-size="11" text-anchor="end">${lab(new Date(t1))}</text>`;
-  const d=pts.map((p,i)=>(i?'L':'M')+X(p.t).toFixed(1)+' '+Y(p.v).toFixed(1)).join(' ');
-  g+=`<path d="${d} L${X(pts[pts.length-1].t).toFixed(1)} ${H-pb} L${X(pts[0].t).toFixed(1)} ${H-pb} Z" fill="#A5CA18" opacity=".16"/>`;
-  g+=`<path d="${d}" fill="none" stroke="#A5CA18" stroke-width="2.5" stroke-linejoin="round"/>`;
-  pts.forEach(p=>{g+=`<rect x="${(X(p.t)-3).toFixed(1)}" y="${(Y(p.v)-3).toFixed(1)}" width="6" height="6" rx="1" fill="#F2CD37" stroke="#05131D" stroke-width="1"/>`;});
-  return `<svg class="cx-svg sd-svg no-swipe" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Value history">${g}</svg>`;
+  const line=(pts,color,shape)=>{
+    if(!pts.length)return '';let s='';
+    if(pts.length>1){const d=pts.map((p,i)=>(i?'L':'M')+X(p.t).toFixed(1)+' '+Y(p.v).toFixed(1)).join(' ');
+      s+=`<path d="${d}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;}
+    if(pts.length<=40)pts.forEach(p=>{const x=X(p.t),y=Y(p.v);
+      s+=shape==='sq'?`<rect x="${(x-3).toFixed(1)}" y="${(y-3).toFixed(1)}" width="6" height="6" rx="1" fill="${color}" stroke="#05131D" stroke-width="1"/>`
+        :`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.4" fill="${color}" stroke="#05131D" stroke-width="1"/>`;});
+    else s+=`<circle cx="${X(lastOf(pts).t).toFixed(1)}" cy="${Y(lastOf(pts).v).toFixed(1)}" r="3.4" fill="${color}" stroke="#05131D" stroke-width="1"/>`;
+    return s;};
+  g+=line(S.U,C_USED,'ci')+line(S.N,C_NEW,'sq');
+  // crosshair group (hidden until you tap or drag)
+  g+=`<g class="sd-cross" style="display:none"><line class="sd-cl" x1="0" x2="0" y1="${pt}" y2="${H-pb}" stroke="#F2F3F2" stroke-width="1.5" opacity=".85"/><circle class="sd-dn" r="5.5" fill="${C_NEW}" stroke="#F2F3F2" stroke-width="2" style="display:none"/><circle class="sd-du" r="5.5" fill="${C_USED}" stroke="#F2F3F2" stroke-width="2" style="display:none"/></g>`;
+  return `<svg class="cx-svg sd-svg no-swipe" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" data-t0="${t0}" data-t1="${t1}" data-pl="${pl}" data-pr="${pr}" data-pt="${pt}" data-pb="${pb}" data-h="${H}" data-y0="${y0}" data-y1="${y1}" role="img" aria-label="Value history, New and Used lines. Touch or drag to read values.">${g}</svg>`;
+}
+function legendHTML(S){
+  const one=(name,color,pts,shape)=>{const l=lastOf(pts);
+    const sw=`<i class="sd-sw ${shape}" style="background:${color}"></i>`;
+    return pts.length?`<span class="sd-lg">${sw}<b>${name}</b> <span class="sd-lgv">${E(money(l.v,S.cur))}</span></span>`
+      :`<span class="sd-lg sd-lg-none">${sw}<b>${name}</b> <span class="sd-lgv">no data</span></span>`;};
+  return `<div class="sd-legend" aria-label="Legend">${one('New',C_NEW,S.N,'sq')}${one('Used',C_USED,S.U,'ci')}</div>`;
+}
+function chartBlock(W,S){return chartSVG(W,S)+legendHTML(S);}
+
+// ---------- Buy or Hold: an estimate from the price trend, not advice ----------
+const DAYMS=864e5;
+function valueAt(pts,t){
+  if(!pts.length||t<pts[0].t||t>lastOf(pts).t)return null;
+  for(let i=1;i<pts.length;i++){if(pts[i].t>=t){const a=pts[i-1],b=pts[i];return b.t===a.t?b.v:a.v+(b.v-a.v)*(t-a.t)/(b.t-a.t);}}
+  return lastOf(pts).v;
+}
+function buyHold(S){
+  const NO=(why)=>({call:null,label:'Not enough data',confidence:null,reason:why||'There isn\'t enough price history yet to say anything useful. Check back after more visits.',metrics:null});
+  if(!S)return NO();
+  // follow the item's own condition line when it has enough history, else the longer line
+  let nu='N';try{if(S.src!=='checkpoints'&&window.StudBL&&StudBL.basisFor&&S.__key)nu=StudBL.basisFor(S.__key)==='U'?'U':'N';}catch(e){}
+  const other=nu==='N'?'U':'N';let which=nu,pts=S[nu];
+  if(!pts||pts.length<4||S[other].length>pts.length*2){if(S[other].length>(pts||[]).length){which=other;pts=S[other];}}
+  pts=(pts||[]).filter(p=>p.v>0);
+  const n=pts.length;if(n<4)return NO('Only '+n+' price point'+(n===1?'':'s')+' so far. A trend needs a few more.');
+  const last=lastOf(pts),spanD=(last.t-pts[0].t)/DAYMS;
+  if(spanD<60)return NO('The history only covers about '+Math.round(spanD)+' days. A trend needs at least two months.');
+  const pct=(a,b)=>b>0?(a/b-1)*100:null;
+  const v3=valueAt(pts,last.t-90*DAYMS),v6=valueAt(pts,last.t-180*DAYMS);
+  const c3=v3!=null?pct(last.v,v3):null,c6=v6!=null?pct(last.v,v6):null;
+  const avg=pts.reduce((a,p)=>a+p.v,0)/n,dev=pct(last.v,avg);
+  const sd=Math.sqrt(pts.reduce((a,p)=>a+(p.v-avg)*(p.v-avg),0)/n),cv=avg>0?sd/avg:0;
+  // trend per quarter: the 3-month change, blended with half the 6-month change when we have it
+  const tr=c3!=null&&c6!=null?(c3+c6/2)/2:(c3!=null?c3:(c6!=null?c6/2:null));
+  if(tr==null)return NO('The history is too thin to compare the last few months.');
+  let call,reason;
+  const f1=x=>(x>=0?'+':'')+x.toFixed(1)+'%';
+  if(dev<=-8&&tr>=-1){call='Buy';reason=`The price is ${Math.abs(dev).toFixed(0)}% under its usual level and has stopped falling (${f1(tr)} lately).`;}
+  else if(tr>=3&&dev>-8&&dev<10){call='Buy';reason=`Steady climb (${f1(tr)} lately) and still close to its usual level (${f1(dev)}), so it isn't stretched.`;}
+  else if(tr<=-3){call='Hold';reason=`The price has been sliding (${f1(tr)} lately). Waiting may get a better price.`;}
+  else if(dev>=20){call='Hold';reason=`The price is ${dev.toFixed(0)}% above its usual level. Better to hold than add more now.`;}
+  else if(dev<=-8){call='Hold';reason=`The price is ${Math.abs(dev).toFixed(0)}% under its usual level but still drifting down (${f1(tr)} lately).`;}
+  else{call='Hold';reason=`Little movement (${f1(tr)} lately) and close to its usual level (${f1(dev)}). No strong reason to buy more.`;}
+  // confidence: how much history, how steady, and whether 3- and 6-month moves agree
+  let lvl=n>=12&&spanD>=300&&cv<0.25?2:(n>=6&&spanD>=120?1:0);
+  if(cv>=0.4)lvl=Math.max(0,lvl-1);
+  if(c3!=null&&c6!=null&&Math.sign(c3)!==Math.sign(c6)&&Math.abs(c3)>2&&Math.abs(c6)>2)lvl=Math.max(0,lvl-1);
+  const confidence=['Low','Medium','High'][lvl];
+  return {call,label:call,confidence,reason,metrics:{points:n,spanDays:Math.round(spanD),change3m:c3,change6m:c6,vsAverage:dev,volatility:cv,line:which}};
+}
+function buyHoldHTML(S){
+  const R=buyHold(S);const f=x=>x==null?'n/a':(x>=0?'+':'')+x.toFixed(1)+'%';
+  if(!R.call)return `<div class="sd-bh sd-bh-none" data-call="none"><div class="sd-bh-h"><b>Buy or Hold</b> <span class="sd-bh-tag">Estimate</span></div><div class="sd-bh-call">Not enough data</div><p class="small">${E(R.reason)}</p><p class="muted small sd-bh-fine">A rough estimate from past prices, not financial advice.</p></div>`;
+  const m=R.metrics;
+  return `<div class="sd-bh sd-bh-${R.call.toLowerCase()}" data-call="${E(R.call)}" data-conf="${E(R.confidence)}"><div class="sd-bh-h"><b>Buy or Hold</b> <span class="sd-bh-tag">Estimate</span></div>
+<div class="sd-bh-call">${E(R.call)} <span class="sd-bh-conf">${E(R.confidence)} confidence</span></div><p class="small">${E(R.reason)}</p>
+<p class="muted small sd-bh-m">3 months ${E(f(m.change3m))} · 6 months ${E(f(m.change6m))} · vs average ${E(f(m.vsAverage))} · ${m.points} data points over ${m.spanDays} days</p>
+<p class="muted small sd-bh-fine">A rough estimate from past prices, not financial advice. Prices can change at any time.</p></div>`;
 }
 
 const EMPTY='Value history builds up as you visit. Each visit with a value for this item saves a dated checkpoint on this device.';
 
+function withKey(S,id,kind){const isFig=kind==='fig'||(!kind&&(/^fig[:-]/i.test(String(id))||!(/-\d+$/.test(String(id)))));
+  try{Object.defineProperty(S,'__key',{value:isFig?'fig:'+String(id).replace(/^fig:/i,''):String(id),enumerable:false,configurable:true});}catch(e){}return S;}
 function historyHTML(id,kind,width){
-  const M=itemPoints(id,kind);
+  const S=withKey(itemSeries(id,kind),id,kind);
   let h=`<h4>Value history</h4>`;
-  if(M.pts.length>=2){
-    h+=`<div class="sd-chart no-swipe" data-id="${E(id)}" data-kind="${E(kind||'')}">${chartSVG(width||320,M.pts,M.cur)}</div>`;
-    h+=`<p class="muted small">${E(M.label)} Values are estimates, not offers.</p>`;
+  if(hasSeries(S)){
+    h+=`<div class="sd-chart no-swipe" data-id="${E(id)}" data-kind="${E(kind||'')}">${chartBlock(width||320,S)}</div>`;
+    h+=`<p class="muted small">${E(S.label)} Values are estimates, not offers.</p>`;
+    h+=buyHoldHTML(S);
   }else{
     h+=`<div class="sd-empty">${EMPTY}</div>`;
+    h+=buyHoldHTML(null);
   }
   return h;
 }
@@ -314,9 +438,9 @@ function enhanceModal(modal){
 function paintChart(modal){
   const el=(modal||document).querySelector('.sd-chart');
   if(!el||!el.dataset.id)return;
-  const M=itemPoints(el.dataset.id,el.dataset.kind||undefined);if(M.pts.length<2)return;
+  const S=withKey(itemSeries(el.dataset.id,el.dataset.kind||undefined),el.dataset.id,el.dataset.kind||undefined);if(!hasSeries(S))return;
   const w=Math.max(260,(el.clientWidth||el.parentElement&&el.parentElement.clientWidth||320)-4);
-  el.innerHTML=chartSVG(w,M.pts,M.cur);
+  el._S=S;el.innerHTML=chartBlock(w,S);
 }
 
 let srcOpen=false;
@@ -385,6 +509,85 @@ else if(/^https?:$/.test(location.protocol))fetch('prices.json',{cache:'no-cache
 if(window.STUD_COMMUNITY)useC(window.STUD_COMMUNITY);
 else if(/^https?:$/.test(location.protocol))fetch('community.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(useC).catch(()=>{});
 
+
+// ---------- tap / drag to read values (pointer events; horizontal drag only, vertical pans the page) ----------
+const shortD=s=>fmtD(s);
+function hideTips(except){document.querySelectorAll('.sd-tip').forEach(x=>{if(!except||!except.contains(x))x.remove();});
+  document.querySelectorAll('.sd-cross').forEach(x=>{if(!except||!except.contains(x))x.style.display='none';});}
+function showSet(el,ev){
+  const svg=el.querySelector('svg.sd-svg');const S=el._S||(el._S=withKey(itemSeries(el.dataset.id,el.dataset.kind||undefined),el.dataset.id,el.dataset.kind||undefined));
+  if(!svg||!S)return;
+  const r=svg.getBoundingClientRect(),W=+svg.getAttribute('width'),sc=r.width?W/r.width:1;
+  const t0=+svg.dataset.t0,t1=+svg.dataset.t1,pl=+svg.dataset.pl,pr=+svg.dataset.pr,H=+svg.dataset.h,pt=+svg.dataset.pt,pb=+svg.dataset.pb,y0=+svg.dataset.y0,y1=+svg.dataset.y1;
+  const x=(ev.clientX-r.left)*sc,t=t0+(x-pl)/(W-pl-pr)*(t1-t0);
+  const all=S.N.concat(S.U);if(!all.length)return;
+  let best=all[0];all.forEach(p=>{if(Math.abs(p.t-t)<Math.abs(best.t-t))best=p;});
+  const pn=S.N.find(p=>p.t===best.t),pu=S.U.find(p=>p.t===best.t);
+  const X=tt=>pl+(tt-t0)/(t1-t0)*(W-pl-pr),Y=v=>pt+(1-(v-y0)/(y1-y0))*(H-pt-pb);
+  const g=svg.querySelector('.sd-cross');if(!g)return;g.style.display='';
+  const cl=g.querySelector('.sd-cl');cl.setAttribute('x1',X(best.t));cl.setAttribute('x2',X(best.t));
+  const dn=g.querySelector('.sd-dn'),du=g.querySelector('.sd-du');
+  [[dn,pn],[du,pu]].forEach(([c,p])=>{if(p){c.setAttribute('cx',X(p.t));c.setAttribute('cy',Y(p.v));c.style.display='';}else c.style.display='none';});
+  let tip=el.querySelector('.sd-tip');
+  if(!tip){tip=document.createElement('div');tip.className='sd-tip';tip.setAttribute('role','status');el.appendChild(tip);}
+  const val=(p)=>p?E(money(p.v,S.cur)):'no reading';
+  tip.innerHTML=`<b class="sd-tip-d">${E(shortD(best.d))}</b><span class="sd-tip-n"><i class="sd-sw sq" style="background:${C_NEW}"></i>New ${val(pn)}</span><span class="sd-tip-u"><i class="sd-sw ci" style="background:${C_USED}"></i>Used ${val(pu)}</span>`;
+  const er=el.getBoundingClientRect(),px=(r.left-er.left)+X(best.t)/sc,tw=tip.offsetWidth||150;
+  tip.style.left=Math.max(2,Math.min(er.width-tw-2,px-tw/2))+'px';tip.style.top='4px';
+}
+document.addEventListener('pointerdown',e=>{
+  const el=e.target.closest&&e.target.closest('.sd-chart');
+  if(!el){hideTips();return;}
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  hideTips(el);el._act=true;try{el.setPointerCapture(e.pointerId);}catch(x){}
+  showSet(el,e);
+});
+document.addEventListener('pointermove',e=>{
+  const el=e.target.closest&&e.target.closest('.sd-chart');if(!el)return;
+  if(el._act||e.pointerType==='mouse')showSet(el,e);
+});
+const endAct=e=>{const el=e.target.closest&&e.target.closest('.sd-chart');if(el)el._act=false;};
+document.addEventListener('pointerup',endAct);document.addEventListener('pointercancel',endAct);
+document.addEventListener('pointerleave',e=>{const el=e.target.closest&&e.target.closest&&e.target.closest('.sd-chart');if(el&&e.pointerType==='mouse'&&!el._act)hideTips();},true);
+
+// The Value History chart in collection.js (#cx-chart) already redraws a crosshair when its date picker changes and shows
+// totals under the chart. It only listens to taps and a mouse. Here a finger drag moves that same picker, without editing
+// collection.js, and a small tooltip shows the date and totals. Vertical drags still scroll the page (touch-action: pan-y).
+function cxTip(box){
+  const dl=document.querySelector('#cx-props .cx-props');let tip=box.querySelector('.sd-tip');
+  if(!dl){if(tip)tip.remove();return;}
+  const dts=[...dl.children];const label=dts[0]?dts[0].textContent.trim():'';
+  const rows=[];for(let i=2;i+1<dts.length&&rows.length<3;i+=2)rows.push(dts[i].textContent.trim()+' '+dts[i+1].textContent.trim());
+  if(!tip){tip=document.createElement('div');tip.className='sd-tip sd-tip-cx';tip.setAttribute('role','status');box.appendChild(tip);}
+  tip.innerHTML=`<b class="sd-tip-d">${E(label)}</b>`+rows.map(r=>`<span>${E(r)}</span>`).join('');
+  const svg=box.querySelector('svg');if(!svg)return;
+  const r=svg.getBoundingClientRect(),br=box.getBoundingClientRect(),W=+svg.getAttribute('width');
+  const sel=svg.querySelector('line[stroke="#F2F3F2"]');const lx=sel?+sel.getAttribute('x1'):W/2;
+  const tw=tip.offsetWidth||150,px=(r.left-br.left)+lx*(r.width/W);
+  tip.style.left=Math.max(2,Math.min(br.width-tw-2,px-tw/2))+'px';tip.style.top='4px';
+}
+function cxPick(box,ev){
+  const svg=box.querySelector('svg'),pick=document.getElementById('cx-pick');if(!svg||!pick)return;
+  const r=svg.getBoundingClientRect(),W=+svg.getAttribute('width'),sc=r.width?W/r.width:1;
+  const t0=+svg.dataset.t0,t1=+svg.dataset.t1,pl=+svg.dataset.pl,pr=+svg.dataset.pr;
+  const t=t0+((ev.clientX-r.left)*sc-pl)/(W-pl-pr)*(t1-t0);
+  let best=null,bd=Infinity;[...pick.options].forEach(o=>{const d=Math.abs(+o.value-t);if(d<bd){bd=d;best=o;}});
+  if(best&&pick.value!==best.value){pick.value=best.value;pick.dispatchEvent(new Event('change',{bubbles:true}));}
+  const nb=document.getElementById('cx-chart')||box;cxTip(nb);
+}
+document.addEventListener('pointerdown',e=>{
+  const box=e.target.closest&&e.target.closest('#cx-chart');
+  if(!box){document.querySelectorAll('#cx-chart .sd-tip').forEach(x=>x.remove());return;}
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  box.classList.add('no-swipe');box._act=true;try{box.setPointerCapture(e.pointerId);}catch(x){}
+  cxPick(box,e);
+});
+document.addEventListener('pointermove',e=>{
+  const box=e.target.closest&&e.target.closest('#cx-chart');if(!box||!box._act)return;cxPick(box,e);
+});
+const cxEnd=e=>{const box=e.target.closest&&e.target.closest('#cx-chart');if(box)box._act=false;};
+document.addEventListener('pointerup',cxEnd);document.addEventListener('pointercancel',cxEnd);
+
 const css=document.createElement('style');css.textContent=`
 .figids{margin-top:3px;line-height:1.35}
 .setinfo .figids,.modal .figids{color:#EDEEEC}
@@ -394,8 +597,21 @@ const css=document.createElement('style');css.textContent=`
 .modal a.chip.sd-chip{color:#F2F3F2;text-decoration:none;display:inline-block;line-height:1.4}
 .modal a.chip.sd-chip:hover,.modal a.chip.sd-chip:focus{color:#F2CD37}
 .sd-hist{margin:10px 0 4px}
-.sd-chart{background:#05131D;border:2px solid #6C6E68;border-radius:8px;padding:6px;margin:6px 0;touch-action:pan-y}
-.sd-svg{display:block;max-width:100%}
+.sd-chart{position:relative;background:#05131D;border:2px solid #6C6E68;border-radius:8px;padding:6px;margin:6px 0;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.sd-svg{display:block;max-width:100%;touch-action:pan-y}
+.cx-chart{position:relative;touch-action:pan-y}
+.sd-sw{display:inline-block;width:12px;height:12px;border:1.5px solid #05131D;vertical-align:-1px;margin-right:5px;box-sizing:border-box}
+.sd-sw.sq{border-radius:2px}.sd-sw.ci{border-radius:50%}
+.sd-legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:6px 4px 2px;font-size:13px;color:#EDEEEC}
+.sd-lg b{color:#F2F3F2}.sd-lgv{color:#D5D7D3}.sd-lg-none{opacity:.75}.sd-lg-none .sd-lgv{font-style:italic}
+.sd-tip{position:absolute;z-index:3;pointer-events:none;background:#0A3463;color:#F2F3F2;border:2px solid #F2CD37;border-radius:8px;padding:5px 9px;font-size:12.5px;line-height:1.35;display:flex;flex-direction:column;gap:1px;max-width:92%;box-shadow:0 3px 10px rgba(0,0,0,.5);white-space:nowrap}
+.sd-tip-d{color:#F2CD37}
+.sd-bh{background:#05131D;border:2px solid #6C6E68;border-left-width:6px;border-radius:8px;padding:8px 12px;margin:8px 0}
+.sd-bh-buy{border-left-color:#A5CA18}.sd-bh-hold{border-left-color:#F2CD37}.sd-bh-none{border-left-color:#6C6E68}
+.sd-bh-h{font-size:13px;color:#D5D7D3}.sd-bh-tag{background:#6C6E68;color:#F2F3F2;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:800;margin-left:6px}
+.sd-bh-call{font-size:22px;font-weight:800;margin:2px 0}.sd-bh-buy .sd-bh-call{color:#A5CA18}.sd-bh-hold .sd-bh-call{color:#F2CD37}
+.sd-bh-conf{font-size:12px;font-weight:700;color:#D5D7D3;margin-left:6px}
+.sd-bh p{margin:4px 0}.sd-bh-fine{font-size:12px}
 .sd-empty{background:#05131D;border:2px dashed #6C6E68;border-radius:8px;padding:12px;font-size:14px;line-height:1.45;margin:8px 0;color:#EDEEEC}
 .sd-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .sd-links .btn,.btn.sd-link{margin-top:8px}
@@ -409,5 +625,5 @@ details.cx-src ul.cx-note{margin:0;padding:8px 12px 12px;border-top:1px solid #2
 details.cx-src[open]{border-color:#F2CD37}
 `;document.head.appendChild(css);
 
-if(typeof window!=='undefined')window.StudDetail={figIds:idsOf,figIdsHTML,catalogItems,catalogChipsHTML,itemPoints,enhanceModal,historyHTML,modalInfo,usePrices:useP,useCommunity:useC,figAliases,saveFigCheckpoints};
+if(typeof window!=='undefined')window.StudDetail={itemSeries,buyHold,buyHoldHTML,figIds:idsOf,figIdsHTML,catalogItems,catalogChipsHTML,itemPoints,enhanceModal,historyHTML,modalInfo,usePrices:useP,useCommunity:useC,figAliases,saveFigCheckpoints};
 })();

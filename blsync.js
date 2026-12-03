@@ -10,7 +10,7 @@
 const BL_PROXY_ENDPOINT = 'https://studscore-community.studscore.workers.dev'; // the Worker's base URL; '' turns the feature off ("Coming soon")
 (function(){
 const LSK={keys:'studBrickLinkKeys',prices:'studBLPrices',sync:'studBLSync'};
-const DAY=864e5,REFRESH_MS=DAY,TOTALS_MAX_MS=DAY,STALE_MS=6*3600e3,MANUAL_MS=10*3600e3,BATCH=20,DAILY_BUDGET=400,RETRY_MS=10*60e3,TIMEOUT_MS=25e3;
+const DAY=864e5,REFRESH_MS=DAY,TOTALS_MAX_MS=DAY,STALE_MS=6*3600e3,MANUAL_MS=10*3600e3,BATCH=20,DAILY_BUDGET=600,RETRY_MS=10*60e3,TIMEOUT_MS=25e3;
 const TM='The term \'Bricklink\' is a trademark of Bricklink, Inc. This application uses the Bricklink API but is not endorsed or certified by Bricklink, Inc.';
 const SRC='BrickLink (last 6 months sold)';
 const ld=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v;}catch(e){return d;}};
@@ -124,6 +124,16 @@ function history(key){
   const o=P[key];if(!o)return [];const r=(o.N&&o.N.hist&&o.N.hist.length>=(o.U&&o.U.hist?o.U.hist.length:0))?o.N:o.U;
   return r&&Array.isArray(r.hist)?r.hist.map(h=>({d:h[0],v:+h[1]})).filter(p=>p.v>0):[];
 }
+// Both lines for the two-line chart: BrickLink new (N) and used (U) sold averages, one point per day it refreshed.
+function history2(key){
+  const o=P[key]||{},f=r=>r&&Array.isArray(r.hist)?r.hist.map(h=>({d:h[0],v:+h[1]})).filter(p=>p.v>0):[];
+  return {N:f(o.N),U:f(o.U),cur:((o.N&&o.N.cur)||(o.U&&o.U.cur))||null};
+}
+function basisFor(key){
+  if(!/^fig:/i.test(key))return setBasis(key);
+  const id=String(key).slice(4);let f=null;try{f=allFigs(owned,extras)[id];}catch(e){}
+  return figBasis(id,f);
+}
 function hasData(){return Object.values(P).some(o=>o&&((o.N&&o.N.v)||(o.U&&o.U.v)));}
 
 // ---------- settings: Connect BrickLink (Value tab) ----------
@@ -202,6 +212,65 @@ function blLine(it){
   const stale=Date.now()-r.t>STALE_MS;
   return `BrickLink price, updated ${ago(r.t)}: <b class="bl-price">${money(r.v,r.cur)}</b> (${it.nu==='N'?'new':'used'}${r.n?`, ${r.n} sale${r.n===1?'':'s'}`:''})${stale?` <span class="bl-stale">${r.failT?'older than 6 hours, could not refresh':'older than 6 hours'}</span>`:''}`;
 }
+// ---------- Match BrickLink price: a normal typed entry ----------
+// Fills "Your own estimate" with the saved BrickLink sold price for the item's condition (new for sealed/new, used otherwise)
+// and presses that box's own Save button, so the result is an ordinary user value (studUserValues) like one typed by hand:
+// it beats other sources, can be edited or cleared, and follows the same rules as any value you typed. Undo puts the old entry back.
+function matchPrice(it){
+  const r=it&&rec(it.key,it.nu);
+  if(!r||!(r.v>0))return {ok:false,why:'none'};
+  if(r.cur!==wantCur())return {ok:false,why:'cur',cur:r.cur};
+  return {ok:true,v:r.v,cur:r.cur,nu:it.nu,t:r.t,n:r.n||0};
+}
+let undoT=0;
+function undoToast(msg,fn){
+  let t=document.getElementById('bl-undo');if(t)t.remove();
+  t=document.createElement('div');t.id='bl-undo';t.className='bl-undo';t.setAttribute('role','status');
+  t.innerHTML=`<span>${H(msg)}</span> <button type="button" class="bl-undo-btn">Undo</button>`;document.body.appendChild(t);
+  const done=()=>{clearTimeout(undoT);t.remove();};
+  t.querySelector('button').onclick=()=>{done();try{fn();}catch(e){}};
+  clearTimeout(undoT);undoT=setTimeout(done,9000);
+}
+function addMatch(modal,inf,body){
+  if(!body||body.querySelector('.bl-match')||isDemo())return;
+  const mv=body.querySelector('.cx-mval');if(!mv)return;
+  const inp=mv.querySelector('input'),save=mv.querySelector('button[id$="uvs"]');if(!inp||!save)return;
+  const it=itemFor(inf);
+  const key=inf.kind==='set'?inf.id:'fig:'+inf.id;
+  const wrap=document.createElement('div');wrap.className='bl-matchrow no-swipe';
+  wrap.innerHTML=`<button type="button" class="bl-match">Match BrickLink price</button><p class="muted small bl-match-note" role="status" aria-live="polite"></p>`;
+  const anchor=body.querySelector('.bl-mine')||mv;wrap.dataset.key=key;
+  anchor.insertAdjacentElement('beforebegin',wrap);
+  const btn=wrap.querySelector('button'),note=wrap.querySelector('.bl-match-note');
+  const hint=()=>{const m=it&&matchPrice(it);
+    note.textContent=m&&m.ok?`BrickLink ${m.nu==='N'?'new':'used'} sold price: ${money(m.v,m.cur)}. Saves it as your own price, which you can edit or undo.`
+      :(it?(connected()?'No BrickLink price saved for this item yet. Tap to look it up.':'Connect BrickLink on the Value tab to match its price.'):'This minifig has no BrickLink number.');};
+  hint();
+  const apply=m=>{
+    const old=ld('studUserValues',{})[key]||null;
+    inp.value=(+m.v).toFixed(2);save.click();
+    undoToast(`Set your price to ${money(m.v,m.cur)} from BrickLink.`,()=>{
+      if(inf.kind==='set'){if(typeof window.openSet!=='function')return;window.openSet(inf.id);}
+      else if(!document.getElementById('cx-fuv')){ // saving a minifig value reopens its popup by itself; otherwise open it from its card
+        const im=[...document.querySelectorAll('#myfigs .figcard img.setimg')].find(x=>x.alt===inf.id),c=im&&im.closest('.figcard');if(c)c.click();}
+      const i2=document.getElementById(inf.kind==='set'?'cx-uv':'cx-fuv');if(!i2)return;
+      if(old&&old.v>0){i2.value=String(old.v);document.getElementById(inf.kind==='set'?'cx-uvs':'cx-fuvs').click();}
+      else{const c=document.getElementById(inf.kind==='set'?'cx-uvc':'cx-fuvc');if(c)c.click();}
+    });
+  };
+  btn.onclick=async()=>{
+    if(!it){hint();return;}
+    let m=matchPrice(it);
+    if(!m.ok&&m.why==='none'&&connected()&&budget()){
+      btn.disabled=true;note.textContent='Looking up the BrickLink price…';
+      try{await lookup([it]);}catch(e){}
+      btn.disabled=false;m=matchPrice(it);
+    }
+    if(m.ok){apply(m);return;}
+    note.textContent=m.why==='cur'?`The saved BrickLink price is in ${m.cur}, but your collection uses ${wantCur()}. Open Sync now on the Value tab to refresh it.`
+      :(connected()?`BrickLink has no ${it.nu==='N'?'new':'used'} sales for this item in the last 6 months.`:'Connect BrickLink on the Value tab to match its price.');
+  };
+}
 function enhanceModal(modal){
   if(!modal||modal.dataset.bl==='1')return;const inf=info(modal);if(!inf)return;modal.dataset.bl='1';
   const body=modal.querySelector('.mbody');if(!body)return;
@@ -217,6 +286,7 @@ function enhanceModal(modal){
     b.onclick=()=>{mv.hidden=false;note.hidden=false;b.hidden=true;if(inp){inp.focus();try{inp.select();}catch(e){}}};
     if(has)b.hidden=true;
   }
+  addMatch(modal,inf,body);
   const it=itemFor(inf);if(!it||(!connected()&&!rec(it.key,it.nu)))return;
   const h4=[...body.querySelectorAll('h4')].find(x=>/^value$/i.test(x.textContent.trim()));
   const line=document.createElement('p');line.className='bl-line small';line.innerHTML=blLine(it)+`<span class="bl-tm">${H(TM)}</span>`;
@@ -264,7 +334,13 @@ const css=document.createElement('style');css.textContent=`
 .bl-price{font-size:1.85em;font-weight:800;display:inline;line-height:1.15}
 .bl-stale{display:inline-block;background:#A95500;color:#fff;font-weight:700;border-radius:4px;padding:1px 6px;font-size:11px}
 .bl-mine{background:#F2CD37;color:#05131D;font-size:15px;padding:9px 16px}
+.bl-matchrow{margin:8px 0}
+.bl-match{margin:0 6px 0 0;background:#0A3463;color:#F2CD37;border:2px solid #F2CD37;font-size:15px;font-weight:800;padding:9px 14px;border-radius:6px;min-height:44px;cursor:pointer}
+.bl-match:disabled{opacity:.6}
+.bl-match-note{margin:6px 0 0;min-height:1em}
+.bl-undo{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:95;background:#05131D;color:#F2F3F2;border:2px solid #F2CD37;border-radius:8px;padding:8px 12px;font-weight:700;font-size:14px;max-width:92vw;display:flex;gap:10px;align-items:center;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.bl-undo-btn{margin:0;background:#F2CD37;color:#05131D;border:2px solid #05131D;border-radius:6px;font-weight:800;padding:6px 12px;min-height:40px;cursor:pointer}
 `;document.head.appendChild(css);
 
-window.StudBL={value,history,sync,connected,endpoint,_state:()=>({P,S})};
+window.StudBL={value,history,history2,basisFor,sync,connected,endpoint,matchPrice,_state:()=>({P,S}),DAILY_BUDGET};
 })();
