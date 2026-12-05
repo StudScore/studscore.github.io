@@ -129,8 +129,10 @@ function rootId(tid){let t=tid,n=0;while(typeof THEMES!=='undefined'&&THEMES[t]&
 function under(tid,top){let t=tid,n=0;while(t!=null&&n<12){if(Number(t)===top)return true;t=THEMES[t]?THEMES[t][1]:null;n++;}return false;}
 const short=k=>String(k).replace(/-1$/,'');
 const nm=k=>SETS[k]?`${short(k)} ${SETS[k][0]}`:short(k);
+const ARTS={};
 function mk(id,motif,arg,title,desc,g,progress,goal,winner,lore,extra){
   const a={id,icon:'',art:art(motif,arg,g),title,desc,g,unlocked:progress>=goal,progress:Math.min(progress,goal),goal,winner:winner||null,lore:lore||null,b5:true};
+  ARTS[id]=a.art; // remembered for shared-collection pages (sharecoll.js), which show badge art without recomputing
   return Object.assign(a,extra||{});
 }
 function condOf(id){
@@ -291,5 +293,5 @@ css.textContent=`.ach-medal .b5-art,.icon.medal .b5-art{width:100%;height:100%;d
 .ach-ban-lore{margin:8px 0 0;font-size:14px;font-style:italic;color:#E9EAE7}`;
 document.head.appendChild(css);
 
-window.StudAch5={PIECE_OVERRIDES,LOST,TEAMS,SMALL_TEAMS,REMAKES,LICENSED,setAch,figAch,cmfSeries,art};
+window.StudAch5={PIECE_OVERRIDES,LOST,TEAMS,SMALL_TEAMS,REMAKES,LICENSED,setAch,figAch,cmfSeries,art,artOf:id=>ARTS[id]||null};
 })();
