@@ -1007,7 +1007,7 @@ const FRESH={
     keys:['studParts: minifig ticks only (fig| lines and Check all minifig flags; parts ticks kept)','studCollEdits: the figs part (in-app loose minifig edits)','studMissing: the figs part (old missing notes on minifigs)']},
   ach:{t:'Recount achievements and scores',d:'Achievements and scores are not saved on their own. StudScore works them out from your sets and minifigs, so this clears nothing and redraws everything from what you own now. To change them, reset minifigs or remove everything.',keys:[]},
   all:{t:'Remove everything',d:'Clears your loaded files, in-app edits, Parts checklist ticks, missing notes, saved prices and value history on this device. Your BrickLink and BrickEconomy keys stay unless you tick the box below.',
-    keys:['brickOwned','brickExtras','studDemo','studCollBase','studCollEdits','studCollSources','studMeta','studMetaFile','studMissing','studParts','studSnapshots','studUserValues','studBEFile','studBEValues','studBESync','studBLPrices','studBLSync','studFavorites','studWishlists','studBuilds','studAchDates']},
+    keys:['brickOwned','brickExtras','studDemo','studCollBase','studCollEdits','studCollSources','studMeta','studMetaFile','studMissing','studParts','studSnapshots','studUserValues','studBEFile','studBEValues','studBESync','studBLPrices','studBLSync','studBLMatch','studFavorites','studWishlists','studBuilds','studAchDates']},
   keys:['studBrickLinkKeys','studBrickEconomyKey','IndexedDB studscore-parts (BrickLink parts lists saved with your keys)']
 };
 function openFresh(){

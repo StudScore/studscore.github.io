@@ -472,7 +472,7 @@ function sourcesHTML(list){
 const _render=render;render=function(o){_render(o);try{cxRender(o);}catch(e){console.error('collection.js',e);}};
 const _load=loadCollection;loadCollection=function(text){DEMO=false;sv('studDemo',false);try{const C=parseCollection(text);META=buildMeta(text,C.format);sv(LS.meta,META);}catch(e){META=null;}return _load(text);};
 // colledit.js (in-app editing) rewrites studMeta when you change a condition in the app; this lets it refresh META without a reload
-window.StudCollection={reloadMeta(){META=ld(LS.meta,null);}};
+window.StudCollection={reloadMeta(){META=ld(LS.meta,null);},reloadUser(){USERV=ld(LS.user,{});}}; // phase 27: blmatch.js (Match complete collection) saves your own prices in studUserValues; this re-reads them so they show without a reload
 // capture phase: runs before app.js's demo onclick (which renders), so the demo never picks up your values or saves a checkpoint
 document.getElementById('demo').addEventListener('click',()=>{META=null;DEMO=true;sv('studDemo',true);try{localStorage.removeItem(LS.meta);}catch(e){}},true);
 const _open=openSet;openSet=function(num){_open(num);try{

@@ -342,5 +342,5 @@ const css=document.createElement('style');css.textContent=`
 .bl-undo-btn{margin:0;background:#F2CD37;color:#05131D;border:2px solid #05131D;border-radius:6px;font-weight:800;padding:6px 12px;min-height:40px;cursor:pointer}
 `;document.head.appendChild(css);
 
-window.StudBL={value,history,history2,basisFor,sync,connected,endpoint,matchPrice,_state:()=>({P,S}),DAILY_BUDGET};
+window.StudBL={value,history,history2,basisFor,sync,connected,endpoint,matchPrice,_state:()=>({P,S}),DAILY_BUDGET,wanted,lookup,budget,rec,wantCur,BATCH}; // phase 27: wanted/lookup/budget/rec/wantCur/BATCH for blmatch.js (Match complete collection)
 })();
