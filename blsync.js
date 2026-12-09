@@ -242,6 +242,7 @@ function addMatch(modal,inf,body){
   const anchor=body.querySelector('.bl-mine')||mv;wrap.dataset.key=key;
   anchor.insertAdjacentElement('beforebegin',wrap);
   const btn=wrap.querySelector('button'),note=wrap.querySelector('.bl-match-note');
+  wrap._hint=()=>hint();
   const hint=()=>{const m=it&&matchPrice(it);
     note.textContent=m&&m.ok?`BrickLink ${m.nu==='N'?'new':'used'} sold price: ${money(m.v,m.cur)}. Saves it as your own price, which you can edit or undo.`
       :(it?(connected()?'No BrickLink price saved for this item yet. Tap to look it up.':'Connect BrickLink on the Value tab to match its price.'):'This minifig has no BrickLink number.');};
@@ -298,6 +299,18 @@ function enhanceModal(modal){
       const rf=line.querySelector('.bl-refreshing');if(rf)rf.remove();
       if(!document.body.contains(line))return;
       line.innerHTML=blLine(it)+`<span class="bl-tm">${H(TM)}</span>`;
+      try{const mr=body.querySelector('.bl-matchrow');if(mr&&typeof mr._hint==='function')mr._hint();}catch(e){} // phase 28: the per-item Match note shows the same refreshed price as the BrickLink box
+      // phase 28: if your own estimate was the OLD saved BrickLink price (you matched it earlier), move it to the refreshed price,
+      // so the estimate keeps equalling the price in the BrickLink box. A price you typed yourself that differs is left alone.
+      try{const nw=rec(it.key,it.nu);
+        if(r.ok&&oldV>0&&nw&&nw.v>0&&oldV!==nw.v&&nw.cur===wantCur()){
+          const u=ld('studUserValues',{}),o=u[it.key];
+          if(o&&+o.v===+oldV&&(o.cur||'USD')===nw.cur){u[it.key]={v:+(+nw.v).toFixed(2),cur:nw.cur,d:dstr(Date.now())};
+            sv('studUserValues',u);
+            if(window.StudCollection&&typeof StudCollection.reloadUser==='function')StudCollection.reloadUser();
+            if(typeof render==='function'){quiet=true;try{render(owned);}finally{quiet=false;}}
+            const inp2=body.querySelector('.cx-mval input');if(inp2&&document.body.contains(inp2))inp2.value=(+nw.v).toFixed(2);
+          }}}catch(e){}
       const now=rec(it.key,it.nu);
       if(r.ok&&now&&now.v&&oldV!==now.v){ // update the estimate shown above, when it came from BrickLink
         const vp=[...body.querySelectorAll('p')].find(p=>p!==line&&p.textContent.includes(SRC));

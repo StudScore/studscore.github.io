@@ -1,21 +1,18 @@
-// blmatch.js (phase 27): "Match complete collection with BrickLink" + move the Score tab's load panel to the bottom when a collection is loaded.
-// Matching = the per-item "Match BrickLink price" (blsync.js) for every set and minifig: the saved BrickLink "last 6 months sold" price for the
-// item's condition becomes your own price (studUserValues), exactly like one typed by hand. Missing BrickLink prices are looked up first, in
-// batches of 20, through the existing StudBL.lookup (same daily budget of 600 lookups on this device).
-// Rules kept: BrickLink data and matched values stay on this device; typed/matched values never enter community sharing or share links; keys stay
-// out of backups unless opted in. Nothing here reads or sends keys except through StudBL.lookup.
+// blmatch.js (phase 27; phase 28: copies the saved BrickLink prices, no lookups): "Match complete collection with BrickLink"
+// + move the Score tab's load panel to the bottom when a collection is loaded.
+// Phase 28: one press copies the BrickLink price the app ALREADY has saved for every set and minifig (the price its BrickLink box shows)
+// into "Your own estimate" (studUserValues), replacing prices you set yourself. No BrickLink lookups, no batches, no daily budget used.
+// Items with no saved BrickLink price are skipped and listed. Undo puts back the previous own prices.
+// Rules kept: BrickLink data and matched values stay on this device; typed/matched values never enter community sharing or share links.
 (function(){
 'use strict';
 const JOB='studBLMatch',UV='studUserValues';
-const GAP_MS=1500;          // pause between Worker requests (each carries up to 20 items)
-const RUN_LOOKUPS=400;     // most BrickLink lookups one run may use, so the daily 600 keeps some for the normal sync
 const ld=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v;}catch(e){return d;}};
 const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
 const H=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const isDemo=()=>{try{return localStorage.getItem('studDemo')==='true';}catch(e){return false;}};
 const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;};
 const money=(v,cur)=>{try{return new Intl.NumberFormat('en-US',{style:'currency',currency:cur||'USD'}).format(v);}catch(e){return (+v).toFixed(2)+' '+(cur||'');}};
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const BL=()=>window.StudBL||null;
 
 // ---------- items ----------
@@ -27,134 +24,74 @@ function label(it){
 function items(){const b=BL();if(!b||!b.wanted)return [];try{return b.wanted();}catch(e){return [];}}
 const userVals=()=>ld(UV,{})||{};
 const hasOwn=k=>{const u=userVals()[k];return !!(u&&u.v>0);};
-function plan(rematch){
-  const all=items(),todo=[],skipped=[];
-  all.forEach(it=>{if(!rematch&&hasOwn(it.key))skipped.push(it);else todo.push(it);});
-  return {all,todo,skipped};
-}
-function needsLookup(it){const m=BL().matchPrice(it);return !m.ok&&m.why==='none';}
-
-// ---------- job state (saved so an interrupted run can resume) ----------
-let job=ld(JOB,null),running=false,paused=false,cancelled=false;
+let job=ld(JOB,null);
 const saveJob=()=>{if(job)sv(JOB,job);else try{localStorage.removeItem(JOB);}catch(e){}};
-function newJob(rematch){const p=plan(rematch);return {v:1,rematch:!!rematch,queue:p.todo.map(it=>({key:it.key,type:it.type,no:it.no,nu:it.nu})),i:0,total:p.todo.length,skipHave:p.skipped.length,
-  matched:0,lookups:0,runLookups:0,fails:[],state:'running',started:Date.now()};}
-const byKey=()=>{const m={};items().forEach(it=>{m[it.key]=it;});return m;};
-
-// ---------- applying a match: same result as the per-item button (your own price, studUserValues) ----------
 function applyMatch(it,m){
   const u=userVals();const old=u[it.key]||null;
   u[it.key]={v:+(+m.v).toFixed(2),cur:m.cur||'USD',d:today()};
   sv(UV,u);
-  job.matched++;(job.undo=job.undo||[]).push([it.key,old]);
+  job.matched++;job.undo.push([it.key,old]);
+}
+
+// ---------- one press: copy the saved BrickLink price into your own price, for every set and minifig ----------
+// No BrickLink lookups here: it uses exactly the price the app already has saved, the one each item's BrickLink box shows
+// (blsync.js blLine reads the same record: same item, same condition, r.v). Items with no saved BrickLink price are skipped and listed.
+function savedPrice(it){const m=BL()&&BL().matchPrice?BL().matchPrice(it):{ok:false,why:'none'};return m;}
+function counts(){const all=items();let have=0,own=0;all.forEach(it=>{if(savedPrice(it).ok)have++;if(hasOwn(it.key))own++;});return {all:all.length,have,none:all.length-have,own};}
+function runAll(){
+  const all=items();
+  job={v:2,queue:all.map(it=>({key:it.key})),i:all.length,total:all.length,matched:0,same:0,replaced:0,fails:[],undo:[],state:'done',started:Date.now()};
+  all.forEach(it=>{
+    const m=savedPrice(it);
+    if(!m.ok){job.fails.push({label:label(it),why:m.why==='cur'?`saved BrickLink price is in ${m.cur}, your collection uses ${BL().wantCur()}`:`no saved BrickLink ${it.nu==='N'?'new':'used'} price yet`});return;}
+    const old=userVals()[it.key]||null;
+    if(old&&+old.v===+(+m.v).toFixed(2)&&(old.cur||'USD')===(m.cur||'USD')){job.same++;return;} // already that price
+    applyMatch(it,m);if(old)job.replaced++;
+  });
+  job.pendingReload=job.matched>0&&!coleHook();saveJob();
+  if(job.matched)refreshValues();
+  paint();
 }
 function undoJob(){
   if(!job||!job.undo)return 0;const u=userVals();let n=0;
   job.undo.forEach(([k,old])=>{if(old)u[k]=old;else delete u[k];n++;});
-  sv(UV,u);job.undo=[];job.state='undone';saveJob();refreshValues();return n;
+  sv(UV,u);job.undo=[];job.state='undone';saveJob();
+  if(n){job.pendingReload=!refreshValues();saveJob();}
+  return n;
 }
-// collection.js keeps your own prices in memory from page load, so new ones show after a reload (Cole hook: StudCollection.reloadUser()).
+// collection.js keeps your own prices in memory from page load; Cole's StudCollection.reloadUser() re-reads them, then we re-render.
 function refreshValues(){
-  try{if(window.StudCollection&&typeof StudCollection.reloadUser==='function'){StudCollection.reloadUser();if(typeof render==='function')render(owned);return true;}}catch(e){}
+  try{if(coleHook()){StudCollection.reloadUser();if(typeof render==='function')render(owned);return true;}}catch(e){}
   return false;
 }
 const coleHook=()=>!!(window.StudCollection&&typeof StudCollection.reloadUser==='function');
 
-// ---------- the run ----------
-async function run(){
-  if(running||!job)return;running=true;paused=false;cancelled=false;job.state='running';job.runLookups=0;saveJob();paint();
-  const map=byKey(),tried=new Set();const batchN=BL().BATCH||20;
-  try{
-    while(job.i<job.queue.length){
-      if(paused||cancelled)break;
-      // 1) lookups: items in this window with no saved BrickLink price, while connected and within budgets
-      const win=job.queue.slice(job.i,job.i+batchN).map(q=>map[q.key]).filter(Boolean);
-      const need=win.filter(it=>needsLookup(it)&&!tried.has(it.key));
-      if(need.length&&BL().connected()){
-        const left=BL().budget();
-        if(!left||job.runLookups>=RUN_LOOKUPS){job.state='capped';break;}
-        const n=Math.min(need.length,left,RUN_LOOKUPS-job.runLookups,batchN);
-        need.slice(0,n).forEach(it=>tried.add(it.key));
-        const r=await BL().lookup(need.slice(0,n));
-        job.lookups+=n;job.runLookups+=n;
-        if(r&&!r.ok&&r.error&&/OAUTH|TOKEN|SIGNATURE|CONSUMER|401|403/i.test(String(r.error))){job.state='auth';job.err=String(r.error).slice(0,120);break;}
-        if(r&&!r.ok&&/budget/i.test(String(r.error||''))){job.state='capped';break;}
-        await sleep(GAP_MS);
-        continue; // re-check the same window now that prices are saved
-      }
-      // 2) match each item in the window
-      for(const q of job.queue.slice(job.i,job.i+batchN)){
-        if(paused||cancelled)break;
-        const it=map[q.key];job.i++;
-        if(!it){job.fails.push({label:q.key,why:'no longer in your collection'});continue;}
-        if(!job.rematch&&hasOwn(it.key)){job.skipHave++;continue;}
-        const m=BL().matchPrice(it);
-        if(m.ok){applyMatch(it,m);continue;}
-        let why;
-        if(m.why==='cur')why=`BrickLink price is in ${m.cur}, your collection uses ${BL().wantCur()}`;
-        else if(!BL().connected())why='BrickLink is not connected';
-        else{const r=BL().rec&&BL().rec(it.key,it.nu);why=r&&r.err?'lookup failed: '+String(r.err).slice(0,80):`no ${it.nu==='N'?'new':'used'} sales on BrickLink in the last 6 months`;}
-        job.fails.push({label:label(it),why});
-      }
-      saveJob();
-      if(job.matched)refreshValues(); // after each batch: values and totals update on screen
-      paint();
-    }
-    if(cancelled)job.state='cancelled';else if(paused&&job.state==='running')job.state='paused';
-    else if(job.i>=job.queue.length&&['running','capped'].includes(job.state))job.state='done';
-  }catch(e){job.state='error';job.err=String(e&&e.message||e).slice(0,120);}
-  running=false;job.pendingReload=job.matched>0&&!coleHook();saveJob();
-  if(job.matched)refreshValues();
-  paint();
-}
-
 // ---------- UI ----------
-function budgetLine(){const b=BL();const left=b&&b.budget?b.budget():0,max=b&&b.DAILY_BUDGET||600;
-  return `BrickLink lookups left today on this device: ${left} of ${max}. One run uses at most ${RUN_LOOKUPS}, and up to 20 items per request, one request every ${GAP_MS/1000} s.`;}
 function summaryHTML(){
   if(!job)return '';
-  const st=job.state,done=job.i,left=Math.max(0,job.queue.length-job.i);
-  const head={running:'Matching…',paused:'Paused',cancelled:'Cancelled',done:'Finished',capped:'Stopped at the lookup limit',auth:'Stopped: BrickLink did not accept your keys',error:'Stopped by an error',undone:'Undone'}[st]||st;
-  let h=`<div class="blm-sum" role="status" aria-live="polite"><b>${H(head)}</b> ${done} of ${job.queue.length} checked · <b>${job.matched}</b> matched`;
-  if(job.skipHave)h+=` · ${job.skipHave} already had your own price (skipped)`;
-  if(job.fails.length)h+=` · ${job.fails.length} not matched`;
-  if(left&&st!=='running')h+=` · ${left} left`;
+  if(job.state==='undone')return `<div class="blm-sum" role="status" aria-live="polite"><b>Undone.</b> Your prices are back to what they were before.</div><div class="blm-acts"><button type="button" id="blm-new" class="blm-ghost">Back</button></div>`;
+  let h=`<div class="blm-sum" role="status" aria-live="polite"><b>Done.</b> <b>${job.matched}</b> estimate${job.matched===1?'':'s'} set to the saved BrickLink price`;
+  if(job.replaced)h+=` (${job.replaced} replaced a price you had)`;
+  if(job.same)h+=` · ${job.same} already had it`;
+  if(job.fails.length)h+=` · ${job.fails.length} skipped`;
   h+='</div>';
-  if(st==='capped')h+=`<p class="muted small">Today's BrickLink lookups are used up for this run. Tap Resume ${BL().budget()?'now':'tomorrow'} to continue where it stopped.</p>`;
-  if(job.err&&(st==='auth'||st==='error'))h+=`<p class="muted small">${H(job.err)}</p>`;
-  if(job.fails.length)h+=`<details class="blm-fails"><summary>Items not matched (${job.fails.length})</summary><ul>${job.fails.map(f=>`<li><b>${H(f.label)}</b> <span class="muted small">${H(f.why)}</span></li>`).join('')}</ul></details>`;
-  if(job.matched&&job.pendingReload&&st!=='running')h+=`<p class="blm-reload">Matched prices are saved on this device and show after a reload. <button type="button" id="blm-rl">Reload now</button></p>`;
-  if(job.undo&&job.undo.length&&st!=='running')h+=`<p><button type="button" id="blm-undo" class="blm-ghost">Undo this run (${job.undo.length})</button></p>`;
-  return h;
-}
-function progressHTML(){
-  if(!job||!job.queue)return '';
-  const pct=job.queue.length?Math.round(job.i/job.queue.length*100):100;
-  let h=`<div class="blm-bar" aria-hidden="true"><span style="width:${pct}%"></span></div>`;
-  h+=summaryHTML();
+  if(job.fails.length)h+=`<details class="blm-fails"><summary>Skipped items (${job.fails.length})</summary><ul>${job.fails.map(f=>`<li><b>${H(f.label)}</b> <span class="muted small">${H(f.why)}</span></li>`).join('')}</ul></details>`;
+  if(job.matched&&job.pendingReload)h+=`<p class="blm-reload">Saved on this device. Your estimates show after a reload. <button type="button" id="blm-rl">Reload now</button></p>`;
   h+='<div class="blm-acts">';
-  if(job.state==='running')h+='<button type="button" id="blm-pause">Pause</button><button type="button" id="blm-cancel" class="blm-ghost">Cancel</button>';
-  else if(['paused','capped','auth','error'].includes(job.state)&&job.i<job.queue.length)h+='<button type="button" id="blm-resume" class="blm-go">Resume</button><button type="button" id="blm-cancel" class="blm-ghost">Cancel</button>';
-  else h+='<button type="button" id="blm-new" class="blm-ghost">New run</button>';
-  h+='</div>';
+  if(job.undo&&job.undo.length)h+=`<button type="button" id="blm-undo" class="blm-ghost">Undo (${job.undo.length})</button>`;
+  h+='<button type="button" id="blm-new" class="blm-ghost">Back</button></div>';
   return h;
 }
 function setupHTML(){
-  const b=BL(),conn=b&&b.connected&&b.connected();
-  const p=plan(false),pa=plan(true);
-  const nl=p.todo.filter(needsLookup).length;
-  let h=`<p class="muted small">Copies the BrickLink "last 6 months sold" price for each item's condition into <b>your own price</b>, the same as pressing <b>Match BrickLink price</b> on each item. By default every item is updated, including prices you set yourself. Untick the box to only fill items with no own price yet. Prices and matches stay on this device.</p>`;
+  const c=counts();
+  let h=`<p class="muted small">Copies the BrickLink price the app already has saved for each set and minifig (the price in its BrickLink box) into <b>Your own estimate</b>, the same as pressing <b>Match BrickLink price</b> on each item. Prices you set yourself are replaced. It does not look up new prices; the app's normal BrickLink refresh keeps the saved prices current. Everything stays on this device.</p>`;
   if(isDemo())return h+'<p class="blm-warn">Matching is off in the demo collection.</p>';
-  if(!conn)h+=`<p class="blm-warn">BrickLink isn't connected. Saved BrickLink prices can still be matched; connect BrickLink on the Value tab to look up the rest.</p>`;
-  h+=`<p id="blm-counts"><b>${pa.todo.length}</b> item${pa.todo.length===1?'':'s'} will be updated (${p.skipped.length} already have your own price and will be replaced). ${pa.todo.filter(needsLookup).length} need a BrickLink lookup.</p>`;
-  h+=`<label class="blm-opt"><input type="checkbox" id="blm-rematch" checked> <span>Update all, replacing prices I already set (${pa.todo.length} items)</span></label>`;
-  h+=`<p class="muted small">${H(budgetLine())}</p>`;
-  h+=`<button type="button" id="blm-start" class="blm-go"${pa.todo.length?'':' disabled'}>Start matching</button>`;
-  if(job&&job.queue&&job.i<job.queue.length&&job.state!=='done')h+=`<p class="muted small">An earlier run stopped at ${job.i} of ${job.queue.length}.</p>`;
+  h+=`<p id="blm-counts"><b>${c.have}</b> of ${c.all} item${c.all===1?'':'s'} ${c.all===1?'has':'have'} a saved BrickLink price and will be updated${c.own?` (${c.own} already have your own price, which will be replaced)`:''}.${c.none?` ${c.none} have no saved BrickLink price and will be skipped.`:''}</p>`;
+  h+=`<button type="button" id="blm-start" class="blm-go"${c.have?'':' disabled'}>Update all estimates</button>`;
   return h;
 }
 function bodyHTML(){
-  if(job&&job.queue&&job.state!=='setup')return progressHTML();
+  if(job&&job.v===2&&job.state!=='setup')return summaryHTML();
   return setupHTML();
 }
 let lastFocus=null;
@@ -168,29 +105,19 @@ function openSheet(){
 <div class="ce-head"><h2 id="blm-t">Match complete collection with BrickLink</h2></div><div class="ce-pick" id="blm-body"></div></div>`;
   bg.onclick=e=>{if(e.target===bg)closeSheet();};document.body.appendChild(bg);document.body.classList.add('ss-popup-open');
   bg.querySelector('.mclose').onclick=closeSheet;bg._esc=e=>{if(e.key==='Escape')closeSheet();};document.addEventListener('keydown',bg._esc);
-  // an interrupted run (tab closed mid-way) shows as paused so it can be resumed
-  if(job&&job.state==='running'&&!running){job.state='paused';saveJob();}
+  if(job&&job.v!==2)job=null; // p27 saved a lookup run; p28 is one instant press, so start fresh
   paint();setTimeout(()=>{const c=bg.querySelector('.mclose');if(c)c.focus();},40);
 }
 function paint(){
   const body=document.getElementById('blm-body');if(!body)return;
   body.innerHTML=bodyHTML();
   const on=(id,fn)=>{const b=body.querySelector('#'+id);if(b)b.onclick=fn;};
-  on('blm-start',()=>{const rm=body.querySelector('#blm-rematch');job=newJob(rm&&rm.checked);saveJob();run();});
-  on('blm-pause',()=>{paused=true;});
-  const rm=body.querySelector('#blm-rematch');
-  if(rm)rm.onchange=()=>{const p=plan(false),pa=plan(true),all=rm.checked;const todo=all?pa.todo:p.todo,nl=todo.filter(needsLookup).length;
-    const c=body.querySelector('#blm-counts');if(c)c.innerHTML=all?`<b>${todo.length}</b> item${todo.length===1?'':'s'} will be updated (${p.skipped.length} already have your own price and will be replaced). ${nl} need a BrickLink lookup.`
-      :`<b>${todo.length}</b> item${todo.length===1?'':'s'} to match (${p.skipped.length} already have your own price and will be skipped). ${nl} need a BrickLink lookup.`;
-    const st=body.querySelector('#blm-start');if(st)st.disabled=!todo.length;};
-  on('blm-resume',()=>{run();});
-  on('blm-cancel',()=>{if(running){cancelled=true;}else{job.state='cancelled';saveJob();paint();}});
+  on('blm-start',()=>{runAll();});
   on('blm-new',()=>{job=null;saveJob();paint();});
   on('blm-undo',()=>{undoJob();if(!coleHook()){job.pendingReload=true;saveJob();}paint();});
   on('blm-rl',()=>{try{sessionStorage.setItem('studBLMatchShow','1');}catch(e){}location.reload();});
   paintButtons();
 }
-window.addEventListener('beforeunload',()=>{if(running&&job){job.state='paused';saveJob();}});
 
 // ---------- buttons (same size as the neighbouring collection-bar buttons) ----------
 const LABEL='Match complete collection with BrickLink';
@@ -254,5 +181,5 @@ function start(){
   try{if(sessionStorage.getItem('studBLMatchShow')){sessionStorage.removeItem('studBLMatchShow');openSheet();}}catch(e){}
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
-window.StudBLMatch={openSheet,plan,run:()=>run(),job:()=>job,undoJob,RUN_LOOKUPS,GAP_MS};
+window.StudBLMatch={openSheet,run:runAll,job:()=>job,undoJob};
 })();
