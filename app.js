@@ -292,7 +292,7 @@ render(owned);
 
 // ---- Tabs: Score, My Collection, Building, Wishlists, Value (Share is a Score-page button). Old hashes #sets, #figs, #share still route.
 const BAR_TABS=['score','coll','build','wish','value'];
-const VIEWS=['score','coll','build','wish','value','share'];
+const VIEWS=['score','coll','build','wish','value','share','history'];
 const TABS=BAR_TABS; // swipe / arrows walk the bar only
 const COLL_LS='studCollPane';
 let curTab=null;

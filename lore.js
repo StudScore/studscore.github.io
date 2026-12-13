@@ -718,5 +718,598 @@ const LORE = {
     "70171-1": "Ultrasonic Showdown is a compact 2015 clash built around sonic gadgets, a smaller duel in the AntiMatter year. Not every mission needs a hideout; some just need a frequency.",
     "70172-1": "AntiMatter's Portal Hideout is the villain's lair, a gateway-filled hideout the Ultra Agents have to breach. If Mission HQ is the team's home, this is the door they should not leave open.",
     "70173-1": "Ultra Agents Ocean HQ is the 2015 seaborne headquarters, an even larger base for the fight against AntiMatter. When the city itself was no longer a safe place to brief, the agency put its headquarters on the water."
+  },
+
+  // Historian and Specialist data: milestones, lineups, lineage, trivia (public collector history only).
+  milestones: [
+    { year: 1932, title: "Billund Workshop Opens", note: "Ole Kirk Kristiansen starts a carpentry workshop in Billund, Denmark, turning out wooden toys that will grow into the LEGO Group." },
+    { year: 1934, title: "The Name LEGO", note: "The company takes the name LEGO, short for the Danish 'leg godt', which means 'play well'." },
+    { year: 1949, title: "Automatic Binding Bricks", note: "Studded plastic bricks arrive as Automatic Binding Bricks, the direct ancestors of today's brick, though with no tubes underneath to give them grip." },
+    { year: 1955, title: "LEGO System in Play", note: "Town Plan No. 1 launches the System in Play idea: sets that all connect to each other, which is still the beating heart of LEGO." },
+    { year: 1958, title: "The Brick Patent", note: "On January 28, 1958 the stud-and-tube brick is patented, giving it the clutch power that lets a 1958 brick still snap onto one made today." },
+    { year: 1963, title: "Switch to ABS Plastic", note: "LEGO moves to tough, colorfast ABS plastic, the material behind the bricks collectors still love." },
+    { year: 1966, title: "LEGO Trains", note: "The first LEGO train sets roll out on battery power, starting a rail tradition that runs all the way to today's collector sets." },
+    { year: 1968, title: "LEGOLAND Billund Opens", note: "The first LEGOLAND park opens in Billund, Denmark, putting a whole miniature world of bricks in front of visitors." },
+    { year: 1969, title: "DUPLO Arrives", note: "DUPLO launches with bricks twice the size of the standard brick that still connect to it, built for the youngest builders." },
+    { year: 1977, title: "Technic Takes Shape", note: "The line begins as Expert Builder, with sets like 853 Auto Chassis, and grows into the gears-and-pins world we know as Technic." },
+    { year: 1978, title: "The Minifigure Debuts", note: "Posable minifigures with moving arms and legs arrive and start populating Town and Castle, including the classic yellow 375 Castle." },
+    { year: 1979, title: "Classic Space Launches", note: "The Galaxy Explorer (497) lifts off, setting the blue-and-grey spaceship look that Classic Space is remembered for." },
+    { year: 1987, title: "Blacktron Raids Space", note: "The first Blacktron wave brings black-and-yellow raiders and gives Space its first dedicated villain faction." },
+    { year: 1989, title: "Pirates Set Sail", note: "Pirates debuts with Black Seas Barracuda and Eldorado Fortress, a swashbuckling run still inspiring remakes today." },
+    { year: 1998, title: "Mindstorms Is Born", note: "The Robotics Invention System (9719) brings programmable robots to the brick, with a programmable RCX brick at its core." },
+    { year: 1999, title: "Star Wars and Rock Raiders", note: "LEGO Star Wars launches, a licensed landmark that reshapes the company, while Rock Raiders tunnels in with its underground mining adventure." },
+    { year: 2000, title: "Ultimate Collector Series", note: "7181 TIE Interceptor and 7191 X-wing launch the UCS, display-first models aimed at grown-up builders." },
+    { year: 2001, title: "BIONICLE and Harry Potter", note: "BIONICLE lands with the six Toa Mata, often credited with helping LEGO through a rough patch, and the first Harry Potter wave arrives with 4709 Hogwarts Castle." },
+    { year: 2004, title: "The Great Gray Color Change", note: "Around 2004, LEGO swaps Light Gray and Dark Gray for Light Bluish Gray and Dark Bluish Gray, and collectors have been sorting old gray from new ever since." },
+    { year: 2006, title: "LEGO Batman and Exo-Force", note: "The first LEGO Batman sets (7781, 7784) arrive, and the anime-inspired Exo-Force mecha war rolls out its first wave." },
+    { year: 2007, title: "Modulars Begin", note: "10182 Cafe Corner starts the Modular Buildings line, and the 5,198-piece 10179 Millennium Falcon becomes LEGO's largest set released so far." },
+    { year: 2008, title: "LEGO Architecture", note: "Architecture debuts with tiny skyline kits like 21000 Sears Tower and 21001 John Hancock Center." },
+    { year: 2010, title: "Collectible Minifigures", note: "Series 1 puts 16 blind-bagged figures on shelves and kicks off the collect-them-all craze." },
+    { year: 2011, title: "NINJAGO and the First Cuusoo Set", note: "NINJAGO launches with sets like 2506 Skull Truck, and 21100 Shinkai 6500 Submarine becomes the first LEGO Cuusoo set." },
+    { year: 2012, title: "Friends and The Lord of the Rings", note: "LEGO Friends arrives with mini-doll figures, and the first Lord of the Rings wave brings Middle-earth to the brick." },
+    { year: 2014, title: "The LEGO Movie and LEGO Ideas", note: "Everything is awesome as The LEGO Movie hits theaters, and LEGO Cuusoo is rebranded as LEGO Ideas." },
+    { year: 2015, title: "Speed Champions and the BIONICLE Reboot", note: "Speed Champions debuts with real cars like LaFerrari and the McLaren P1, and BIONICLE returns with the 2015 Toa reboot." },
+    { year: 2017, title: "The UCS Falcon Returns", note: "75192 Millennium Falcon lands with 7,541 pieces, the largest Star Wars set of its day." },
+    { year: 2020, title: "Icons and Super Mario", note: "Creator Expert becomes LEGO Icons for adult builders, and LEGO Super Mario launches with an interactive Mario figure (71360)." },
+    { year: 2021, title: "BrickLink Designer Program and Botanicals", note: "Fan-designed sets begin arriving through the BrickLink Designer Program, and the Botanical Collection blooms with 10280 Flower Bouquet and 10281 Bonsai Tree." },
+    { year: 2022, title: "90th Anniversary Throwbacks", note: "LEGO turns 90 with 10305 Lion Knights' Castle and 10497 Galaxy Explorer, tributes to the 1978 Castle and the 1979 spaceship." },
+    { year: 2025, title: "The 9,031-Piece Death Star", note: "75419 Death Star arrives as the biggest Star Wars set in the catalog, more than double the 2016 version." },
+    { year: 2026, title: "Pokemon and the SMART Era", note: "Pokemon sets debut and the SMART Play era begins, with lights, sound, and SMART Tags added to the brick." }
+  ],
+
+  lineups: [
+    {
+      id: "rock-raiders-1999",
+      title: "1999 Rock Raiders",
+      era: "1999",
+      category: "Classic Theme",
+      note: "Eight sets of underground mining mayhem, all from the theme's debut year.",
+      sets: ["4910-1", "4920-1", "4930-1", "4940-1", "4950-1", "4970-1", "4980-1", "4990-1"]
+    },
+    {
+      id: "modular-buildings",
+      title: "Modular Buildings",
+      era: "2007-2025",
+      category: "Modulars",
+      note: "From Cafe Corner to Tudor Corner: the town street that the whole collector scene lines up on a shelf.",
+      sets: ["10182-1", "10185-1", "10197-1", "10211-1", "10218-1", "10224-1", "10232-1", "10243-1", "10246-1", "10251-1", "10255-1", "10260-1", "10264-1", "10270-1", "10278-1", "10297-1", "10312-1", "10326-1", "10350-1"]
+    },
+    {
+      id: "classic-space-icons",
+      title: "Classic Space Icons",
+      era: "1979-1986",
+      category: "Space",
+      note: "Classic ships and bases that built the space-nostalgia scene.",
+      sets: ["497-1", "483-1", "6970-1", "6890-1", "6980-1", "6985-1"]
+    },
+    {
+      id: "blacktron-i",
+      title: "Blacktron I",
+      era: "1987-1988",
+      category: "Space",
+      note: "The black-and-yellow raiders who gave Space its first villain faction.",
+      sets: ["6894-1", "6941-1", "6954-1", "6876-1", "6987-1"]
+    },
+    {
+      id: "m-tron-1990",
+      title: "M:Tron",
+      era: "1990",
+      category: "Space",
+      note: "The magnet-powered 1990 crew, topped by the Mega Core Magnetizer.",
+      sets: ["6811-1", "6833-1", "6877-1", "6896-1", "6923-1", "6956-1", "6989-1"]
+    },
+    {
+      id: "ice-planet-2002",
+      title: "Ice Planet 2002",
+      era: "1993",
+      category: "Space",
+      note: "Explorers and gadgets on a frozen world.",
+      sets: ["6814-1", "6834-1", "6879-1", "6898-1", "6983-1", "6973-1"]
+    },
+    {
+      id: "ufo-1997",
+      title: "UFO",
+      era: "1997",
+      category: "Space",
+      note: "A one-year alien invasion with cyber saucers and warp wing fighters.",
+      sets: ["6829-1", "6836-1", "6900-1", "6915-1", "6979-1", "6975-1"]
+    },
+    {
+      id: "mars-mission-2007",
+      title: "Mars Mission 2007",
+      era: "2007",
+      category: "Space",
+      note: "The first wave of the Mars Mission alien-hunting story, with the Eagle Command Base at the top.",
+      sets: ["7693-1", "7695-1", "7694-1", "7691-1", "7692-1", "7697-1", "7699-1", "7690-1"]
+    },
+    {
+      id: "exo-force-2006",
+      title: "Exo-Force 2006 Wave",
+      era: "2006",
+      category: "Action Theme",
+      note: "The first wave of the anime-inspired mecha war, topped by the Sentai Fortress.",
+      sets: ["7700-1", "7701-1", "7702-1", "7703-1", "7704-1", "7705-1", "7706-1", "7707-1", "7708-1", "7709-1"]
+    },
+    {
+      id: "star-wars-1999-launch",
+      title: "1999 Star Wars Launch Wave",
+      era: "1999",
+      category: "Star Wars",
+      note: "The first LEGO Star Wars sets, led by the 907-piece Mos Espa Podrace.",
+      sets: ["7101-1", "7110-1", "7111-1", "7121-1", "7128-1", "7130-1", "7131-1", "7140-1", "7141-1", "7150-1", "7151-1", "7161-1", "7171-1"]
+    },
+    {
+      id: "star-wars-ucs-classic",
+      title: "Star Wars UCS: Classic Era",
+      era: "2000-2013",
+      category: "Star Wars",
+      note: "The first generation of Ultimate Collector Series display ships.",
+      sets: ["7181-1", "7191-1", "10019-1", "10030-1", "10134-1", "10143-1", "10174-1", "10175-1", "10179-1", "10188-1", "10212-1", "10215-1", "10221-1", "10225-1", "10227-1", "10240-1"]
+    },
+    {
+      id: "star-wars-ucs-modern",
+      title: "Star Wars UCS: Modern Era",
+      era: "2014-2025",
+      category: "Star Wars",
+      note: "The giant UCS builds, from Sandcrawler to the 9,031-piece Death Star.",
+      sets: ["75059-1", "75060-1", "75095-1", "75144-1", "75159-1", "75181-1", "75192-1", "75252-1", "75313-1", "75331-1", "75341-1", "75355-1", "75367-1", "75382-1", "75419-1"]
+    },
+    {
+      id: "winter-village",
+      title: "Winter Village Collection",
+      era: "2009-2024",
+      category: "Seasonal",
+      note: "Holiday scenes that grow into a snowy town, from the 2009 Winter Toy Shop on.",
+      sets: ["10199-1", "10216-1", "10222-1", "10229-1", "10235-1", "10245-1", "10249-1", "10254-1", "10259-1", "10263-1", "10267-1", "10275-1", "10293-1", "10308-1", "10339-1"]
+    },
+    {
+      id: "speed-champions-2015",
+      title: "Speed Champions 2015 Launch",
+      era: "2015",
+      category: "Speed Champions",
+      note: "The first Speed Champions wave of Ferrari, McLaren and Porsche race cars.",
+      sets: ["75899-1", "75908-1", "75909-1", "75910-1", "75911-1", "75912-1", "75913-1"]
+    },
+    {
+      id: "speed-champions-2020",
+      title: "Speed Champions 2020 Wave",
+      era: "2020",
+      category: "Speed Champions",
+      note: "The first wave of the bigger 8-stud-wide Speed Champions cars.",
+      sets: ["76895-1", "76896-1", "76897-1", "76898-1", "76899-1"]
+    },
+    {
+      id: "castle-fortress-icons",
+      title: "Castle Fortress Icons",
+      era: "1978-1997",
+      category: "Castle",
+      note: "Big fortresses that defined the kingdoms, from the yellow Castle to the Night Lord's.",
+      sets: ["375-2", "6080-1", "6074-1", "6085-1", "6086-1", "6090-1", "6097-1"]
+    },
+    {
+      id: "pirates-1989-launch",
+      title: "1989 Pirates Launch Wave",
+      era: "1989",
+      category: "Pirates",
+      note: "The first wave of LEGO Pirates, from tiny islands up to the Black Seas Barracuda.",
+      sets: ["6235-1", "6245-1", "6257-1", "6260-1", "6265-1", "6270-1", "6274-1", "6276-1", "6285-1"]
+    },
+    {
+      id: "technic-supercars",
+      title: "Technic Supercars",
+      era: "1994-2024",
+      category: "Technic",
+      note: "From the 1994 Super Car to the two-year cadence of flagship Technic supercars.",
+      sets: ["8880-1", "8448-1", "8070-1", "42056-1", "42083-1", "42115-1", "42143-1", "42172-1"]
+    },
+    {
+      id: "icons-cars",
+      title: "Icons and Creator Expert Cars",
+      era: "2011-2022",
+      category: "Icons",
+      note: "Camper vans, Minis and muscle: the adult-builder car shelf.",
+      sets: ["10220-1", "10242-1", "10252-1", "10265-1", "10271-1", "10279-1", "10295-1", "10304-1"]
+    },
+    {
+      id: "mindstorms-brains",
+      title: "Mindstorms Brains",
+      era: "1998-2020",
+      category: "Robotics",
+      note: "The programmable-brick journey from the RCX to Robot Inventor.",
+      sets: ["9719-1", "3804-1", "8527-1", "8547-1", "31313-1", "51515-1"]
+    },
+    {
+      id: "bionicle-toa-mata",
+      title: "Toa Mata",
+      era: "2001",
+      category: "BIONICLE",
+      note: "The first Team of Six: fire, water, air, earth, ice and stone.",
+      sets: ["8531-1", "8532-1", "8533-1", "8534-1", "8535-1", "8536-1"]
+    },
+    {
+      id: "bionicle-toa-nuva",
+      title: "Toa Nuva",
+      era: "2002",
+      category: "BIONICLE",
+      note: "The 2002 power-up for the six Toa. 8569 is a Krana pack, not a Toa, so it is left out.",
+      sets: ["8566-1", "8567-1", "8568-1", "8570-1", "8571-1", "8572-1"]
+    },
+    {
+      id: "bionicle-bohrok",
+      title: "Bohrok",
+      era: "2002",
+      category: "BIONICLE",
+      note: "The swarm villains that made 2002 feel like an invasion.",
+      sets: ["8560-1", "8561-1", "8562-1", "8563-1", "8564-1", "8565-1"]
+    },
+    {
+      id: "bionicle-rahkshi",
+      title: "Rahkshi",
+      era: "2003",
+      category: "BIONICLE",
+      note: "The Sons of Makuta, six big villains with their own stories.",
+      sets: ["8587-1", "8588-1", "8589-1", "8590-1", "8591-1", "8592-1"]
+    },
+    {
+      id: "bionicle-toa-metru",
+      title: "Toa Metru",
+      era: "2004",
+      category: "BIONICLE",
+      note: "The Toa before they were Toa, one for each of Metru Nui's elements.",
+      sets: ["8601-1", "8602-1", "8603-1", "8604-1", "8605-1", "8606-1"]
+    },
+    {
+      id: "bionicle-piraka",
+      title: "Piraka",
+      era: "2006",
+      category: "BIONICLE",
+      note: "The six Piraka villains of the Voya Nui story.",
+      sets: ["8900-1", "8901-1", "8902-1", "8903-1", "8904-1", "8905-1"]
+    },
+    {
+      id: "bionicle-toa-inika",
+      title: "Toa Inika",
+      era: "2006",
+      category: "BIONICLE",
+      note: "The Matoran-turned-Toa team of the 2006 Voya Nui story.",
+      sets: ["8727-1", "8728-1", "8729-1", "8730-1", "8731-1", "8732-1"]
+    },
+    {
+      id: "bionicle-toa-mahri",
+      title: "Toa Mahri",
+      era: "2007",
+      category: "BIONICLE",
+      note: "The underwater Toa of 2007, one for each Inika.",
+      sets: ["8910-1", "8911-1", "8912-1", "8913-1", "8914-1", "8915-1"]
+    },
+    {
+      id: "bionicle-barraki",
+      title: "Barraki",
+      era: "2007",
+      category: "BIONICLE",
+      note: "The undersea warlords who powered up the 2007 storyline.",
+      sets: ["8916-1", "8917-1", "8918-1", "8919-1", "8920-1", "8921-1"]
+    },
+    {
+      id: "bionicle-phantoka-mistika",
+      title: "Toa Nuva Phantoka and Mistika",
+      era: "2008",
+      category: "BIONICLE",
+      note: "The 2008 Toa Nuva with their Phantoka and Mistika forms.",
+      sets: ["8685-1", "8686-1", "8687-1", "8688-1", "8689-1", "8690-1"]
+    },
+    {
+      id: "bionicle-masters-2015",
+      title: "Toa Masters (2015 Reboot)",
+      era: "2015",
+      category: "BIONICLE",
+      note: "The 2015 reboot's Masters of the elements.",
+      sets: ["70784-1", "70785-1", "70786-1", "70787-1", "70788-1", "70789-1"]
+    },
+    {
+      id: "bionicle-uniters-2016",
+      title: "Uniters",
+      era: "2016",
+      category: "BIONICLE",
+      note: "The 2016 Uniters. Kopaka comes in a combo set with Melum.",
+      sets: ["71305-1", "71306-1", "71307-1", "71308-1", "71309-1", "71311-1"]
+    }
+  ],
+
+  lineage: [
+    {
+      id: "yellow-castle",
+      title: "Yellow Castle",
+      note: "From the 1978 classic to the 2022 90th-anniversary tribute.",
+      sets: [
+        { id: "375-2", year: 1978, role: "Original" },
+        { id: "10305-1", year: 2022, role: "Remake" }
+      ]
+    },
+    {
+      id: "galaxy-explorer",
+      title: "Galaxy Explorer",
+      note: "The 1979 spaceship and its 2022 90th-anniversary remake.",
+      sets: [
+        { id: "497-1", year: 1979, role: "Original" },
+        { id: "928-1", year: 1979, role: "Variant" },
+        { id: "10497-1", year: 2022, role: "Remake" }
+      ]
+    },
+    {
+      id: "eldorado-fortress",
+      title: "Eldorado Fortress",
+      note: "The 1989 pirate fortress returns in 2023 as an Icons set.",
+      sets: [
+        { id: "6276-1", year: 1989, role: "Original" },
+        { id: "10320-1", year: 2023, role: "Remake" }
+      ]
+    },
+    {
+      id: "black-seas-barracuda",
+      title: "Black Seas Barracuda",
+      note: "The 1989 flagship brig and its two big comebacks.",
+      sets: [
+        { id: "6285-1", year: 1989, role: "Original" },
+        { id: "10040-1", year: 2002, role: "Remake" },
+        { id: "21322-1", year: 2020, role: "Remake" }
+      ]
+    },
+    {
+      id: "millennium-falcon-playscale",
+      title: "Playscale Millennium Falcon",
+      note: "The minifig-scale Falcon through the film eras.",
+      sets: [
+        { id: "7190-1", year: 2000, role: "Original" },
+        { id: "4504-1", year: 2004, role: "Remake" },
+        { id: "7965-1", year: 2011, role: "Remake" },
+        { id: "75105-1", year: 2015, role: "Update" },
+        { id: "75212-1", year: 2018, role: "Update" },
+        { id: "75257-1", year: 2019, role: "Update" },
+        { id: "75375-1", year: 2024, role: "Remake" }
+      ]
+    },
+    {
+      id: "millennium-falcon-ucs",
+      title: "UCS Millennium Falcon",
+      note: "The two giant collector Falcons.",
+      sets: [
+        { id: "10179-1", year: 2007, role: "Original" },
+        { id: "75192-1", year: 2017, role: "Remake" }
+      ]
+    },
+    {
+      id: "x-wing-ucs",
+      title: "UCS X-wing",
+      note: "The collector X-wing across three decades.",
+      sets: [
+        { id: "7191-1", year: 2000, role: "Original" },
+        { id: "10240-1", year: 2013, role: "Remake" },
+        { id: "75355-1", year: 2023, role: "Remake" }
+      ]
+    },
+    {
+      id: "x-wing-playscale",
+      title: "Playscale X-wing",
+      note: "The minifig-scale Rebel starfighter.",
+      sets: [
+        { id: "7140-1", year: 1999, role: "Original" },
+        { id: "4502-1", year: 2003, role: "Remake" },
+        { id: "6212-1", year: 2006, role: "Remake" },
+        { id: "9493-1", year: 2012, role: "Remake" },
+        { id: "75218-1", year: 2018, role: "Remake" },
+        { id: "75301-1", year: 2021, role: "Remake" }
+      ]
+    },
+    {
+      id: "tie-fighter-playscale",
+      title: "Playscale TIE Fighter",
+      note: "The Imperial TIE Fighter in minifig scale.",
+      sets: [
+        { id: "7150-1", year: 1999, role: "Original" },
+        { id: "7146-1", year: 2001, role: "Remake" },
+        { id: "7263-1", year: 2005, role: "Remake" },
+        { id: "9492-1", year: 2012, role: "Remake" },
+        { id: "75300-1", year: 2021, role: "Remake" }
+      ]
+    },
+    {
+      id: "tie-interceptor-ucs",
+      title: "UCS TIE Interceptor",
+      note: "The collector TIE Interceptor, then and now.",
+      sets: [
+        { id: "7181-1", year: 2000, role: "Original" },
+        { id: "75382-1", year: 2024, role: "Remake" }
+      ]
+    },
+    {
+      id: "slave-i",
+      title: "Slave I",
+      note: "Boba Fett's starship over the years.",
+      sets: [
+        { id: "7144-1", year: 2000, role: "Original" },
+        { id: "6209-1", year: 2006, role: "Remake" },
+        { id: "8097-1", year: 2010, role: "Remake" },
+        { id: "75060-1", year: 2015, role: "Remake" },
+        { id: "75243-1", year: 2019, role: "Remake" },
+        { id: "75312-1", year: 2021, role: "Update" }
+      ]
+    },
+    {
+      id: "death-star-ucs",
+      title: "UCS Death Star",
+      note: "The big Death Star builds across three eras.",
+      sets: [
+        { id: "10188-1", year: 2008, role: "Original" },
+        { id: "75159-1", year: 2016, role: "Remake" },
+        { id: "75419-1", year: 2025, role: "Remake" }
+      ]
+    },
+    {
+      id: "at-at",
+      title: "AT-AT Walker",
+      note: "The Imperial walker from small to colossal.",
+      sets: [
+        { id: "4483-1", year: 2003, role: "Original" },
+        { id: "10178-1", year: 2007, role: "Remake" },
+        { id: "8129-1", year: 2010, role: "Remake" },
+        { id: "75054-1", year: 2014, role: "Remake" },
+        { id: "75288-1", year: 2020, role: "Remake" },
+        { id: "75313-1", year: 2021, role: "Remake" }
+      ]
+    },
+    {
+      id: "medieval-village",
+      title: "Medieval Village",
+      note: "The Medieval Market Village and its spiritual successor.",
+      sets: [
+        { id: "10193-1", year: 2009, role: "Original" },
+        { id: "10332-1", year: 2024, role: "Remake" }
+      ]
+    },
+    {
+      id: "tahu-toa-of-fire",
+      title: "Tahu Through the Eras",
+      note: "Tahu, Toa of Fire, across BIONICLE's generations.",
+      sets: [
+        { id: "8534-1", year: 2001, role: "Original" },
+        { id: "8572-1", year: 2002, role: "Update" },
+        { id: "8689-1", year: 2008, role: "Update" },
+        { id: "7116-1", year: 2010, role: "Update" },
+        { id: "70787-1", year: 2015, role: "Remake" },
+        { id: "71308-1", year: 2016, role: "Update" },
+        { id: "40581-1", year: 2023, role: "Update" }
+      ]
+    },
+    {
+      id: "dark-knight-tumbler",
+      title: "The Tumbler",
+      note: "The Dark Knight trilogy Batmobile in brick form.",
+      sets: [
+        { id: "7888-1", year: 2008, role: "Original" },
+        { id: "76023-1", year: 2014, role: "Remake" },
+        { id: "76240-1", year: 2021, role: "Remake" }
+      ]
+    },
+    {
+      id: "destinys-bounty",
+      title: "Destiny's Bounty",
+      note: "The ninja's flying ship.",
+      sets: [
+        { id: "9446-1", year: 2012, role: "Original" },
+        { id: "70738-1", year: 2015, role: "Remake" },
+        { id: "70618-1", year: 2017, role: "Remake" },
+        { id: "71705-1", year: 2020, role: "Remake" },
+        { id: "71797-1", year: 2023, role: "Remake" }
+      ]
+    },
+    {
+      id: "hogwarts-castle",
+      title: "Hogwarts Castle",
+      note: "The castle across every Harry Potter era.",
+      sets: [
+        { id: "4709-1", year: 2001, role: "Original" },
+        { id: "4757-1", year: 2004, role: "Remake" },
+        { id: "5378-1", year: 2007, role: "Remake" },
+        { id: "4842-1", year: 2010, role: "Remake" },
+        { id: "71043-1", year: 2018, role: "Remake" },
+        { id: "76419-1", year: 2023, role: "Remake" }
+      ]
+    },
+    {
+      id: "vw-camper-vans",
+      title: "VW Camper Vans",
+      note: "The flower-power van shelf.",
+      sets: [
+        { id: "10220-1", year: 2011, role: "Original" },
+        { id: "10279-1", year: 2021, role: "Update" }
+      ]
+    },
+    {
+      id: "winter-toy-shop",
+      title: "Winter Toy Shop",
+      note: "The Winter Village toy shop and its 2015 remake.",
+      sets: [
+        { id: "10199-1", year: 2009, role: "Original" },
+        { id: "10249-1", year: 2015, role: "Remake" }
+      ]
+    },
+    {
+      id: "mindstorms-evolution",
+      title: "Mindstorms Brain Evolution",
+      note: "Programmable-brick generations.",
+      sets: [
+        { id: "9719-1", year: 1998, role: "Original" },
+        { id: "3804-1", year: 2001, role: "Update" },
+        { id: "8527-1", year: 2006, role: "Update" },
+        { id: "8547-1", year: 2009, role: "Update" },
+        { id: "31313-1", year: 2013, role: "Update" },
+        { id: "51515-1", year: 2020, role: "Update" }
+      ]
+    }
+  ],
+
+  trivia: {
+    "375-2": ["The 1978 yellow Castle is the ancestor of the 2022 Lion Knights' Castle (10305), a 90th-anniversary tribute."],
+    "10305-1": ["The 2022 remake has 4,515 pieces, against 775 in the 1978 original."],
+    "497-1": ["The 1979 Galaxy Explorer is the signature Classic Space ship."],
+    "10497-1": ["The 2022 remake has 1,254 pieces, compared with 342 in the original."],
+    "6954-1": ["Renegade is a Blacktron I launch-wave ship from 1987, part of the faction widely seen as Space's first dedicated villain team."],
+    "6987-1": ["At 575 pieces, Message Intercept Base is the biggest Blacktron I set in the catalog."],
+    "6989-1": ["M:Tron stands for Magnet Tron, and this 506-piece 1990 flagship is the theme's biggest set."],
+    "6973-1": ["At 417 pieces, Deep Freeze Defender is the biggest Ice Planet 2002 set in the catalog."],
+    "6975-1": ["Alien Avenger is the biggest UFO set in the catalog at 371 pieces."],
+    "7709-1": ["Sentai Fortress has 1,458 pieces, making it the biggest Exo-Force set in the catalog."],
+    "7190-1": ["This 2000 set is the very first Millennium Falcon in LEGO form."],
+    "7965-1": ["The 2011 Millennium Falcon has 1,254 pieces, the same count as the 2022 Galaxy Explorer remake."],
+    "10179-1": ["The 2007 UCS Millennium Falcon has 5,198 pieces, making it LEGO's largest set released at that point."],
+    "75192-1": ["At 7,541 pieces, the 2017 UCS Millennium Falcon was the largest Star Wars set of its day."],
+    "7181-1": ["TIE Interceptor is one of the two first UCS sets from 2000."],
+    "7191-1": ["The 2000 UCS X-wing (1,304 pieces) is one of the two original UCS sets."],
+    "10030-1": ["The 2002 UCS Imperial Star Destroyer has 3,116 pieces."],
+    "10188-1": ["The 2008 UCS Death Star has 3,807 pieces."],
+    "75159-1": ["The 2016 UCS Death Star has 4,024 pieces."],
+    "75419-1": ["The 2025 Death Star has 9,031 pieces, more than double the 2016 version."],
+    "75313-1": ["The 2021 UCS AT-AT has 6,785 pieces, against 1,137 in the 2007 motorized AT-AT."],
+    "7140-1": ["This X-wing Fighter was part of the original 1999 LEGO Star Wars launch."],
+    "7171-1": ["At 907 pieces, Mos Espa Podrace is the biggest set of the 1999 Star Wars launch wave."],
+    "75243-1": ["Slave I - 20th Anniversary Edition (2019) marked two decades of LEGO Star Wars."],
+    "4709-1": ["The 2001 Hogwarts Castle was part of the first LEGO Harry Potter wave."],
+    "71043-1": ["With 6,020 pieces, the 2018 Hogwarts Castle is the biggest Harry Potter set in the catalog."],
+    "10182-1": ["Cafe Corner started the Modular Buildings line in 2007, designed by Jamie Berard."],
+    "10255-1": ["Assembly Square (2017, 4,002 pieces) celebrated the Modular line's 10th anniversary."],
+    "10326-1": ["Natural History Museum (4,015 pieces) edges past Assembly Square's 4,002 as the biggest modular."],
+    "10193-1": ["Medieval Market Village (2009) is the spiritual ancestor of 2024's 10332 Medieval Town Square."],
+    "10332-1": ["Medieval Town Square has 3,308 pieces, about double the 1,619 in 2009's Medieval Market Village."],
+    "10199-1": ["The 2009 Winter Toy Shop is the first Winter Village set."],
+    "6285-1": ["Black Seas Barracuda (1989) was remade in 2002 as 10040 and again in 2020 as 21322."],
+    "21322-1": ["The 2020 Pirates of Barracuda Bay is a LEGO Ideas set with 2,545 pieces, against 915 in the 1989 original."],
+    "6276-1": ["The 1989 Eldorado Fortress returned in 2023 as the Icons Eldorado Fortress (10320)."],
+    "10320-1": ["The 2023 remake has 2,509 pieces, against 516 in 1989."],
+    "6080-1": ["King's Castle (1984, 679 pieces) is a centerpiece of the Lion Knights."],
+    "8534-1": ["Tahu, the Toa of Fire, was one of the first six Toa in the 2001 launch of BIONICLE."],
+    "70787-1": ["Tahu - Master of Fire is the 2015 reboot version of the Toa of Fire."],
+    "71308-1": ["Tahu Uniter of Fire (2016) is the Uniter-era version of Tahu, at 132 pieces."],
+    "40581-1": ["BIONICLE Tahu and Takua (2023) is a promotional release in the catalog, with 219 pieces."],
+    "9719-1": ["The 1998 Robotics Invention System launched LEGO Mindstorms with the programmable RCX brick."],
+    "853-1": ["Auto Chassis was part of the first Expert Builder wave in 1977, the line that became Technic."],
+    "8880-1": ["The 1994 Super Car is a classic Technic supercar with 1,346 pieces."],
+    "42056-1": ["The 2016 Porsche 911 GT3 RS began the every-two-years Technic flagship supercar run (2016, 2018, 2020, 2022, 2024)."],
+    "42143-1": ["Ferrari Daytona SP3 (2022, 3,778 pieces) has almost triple the pieces of the 1994 Super Car."],
+    "21100-1": ["Shinkai 6500 Submarine (2011) is the first LEGO Cuusoo set."],
+    "71360-1": ["The 2020 Adventures with Mario Starter Course introduced LEGO Super Mario with an interactive Mario figure."],
+    "910001-1": ["Castle in the Forest (2021) is the lowest-numbered BrickLink Designer Program set in the catalog."],
+    "10280-1": ["Flower Bouquet (2021) helped launch the Botanical Collection."],
+    "9446-1": ["The 2012 Destiny's Bounty is the first Destiny's Bounty set."],
+    "70618-1": ["At 2,296 pieces, the 2017 Destiny's Bounty is the biggest version in the catalog."],
+    "3315-1": ["Olivia's House (2012) is from the first wave of LEGO Friends."],
+    "9469-1": ["Gandalf Arrives (2012) is from the first LEGO Lord of the Rings wave."],
+    "70800-1": ["Getaway Glider (2014) is from the first LEGO Movie wave."],
+    "75913-1": ["F14 T and Scuderia Ferrari Truck is the biggest set of the 2015 Speed Champions launch at 892 pieces."],
+    "76895-1": ["Ferrari F8 Tributo (2020) is from the first wave of 8-stud-wide Speed Champions."],
+    "76139-1": ["The 1989 Batmobile (2019) was released for Batman's 80th anniversary."],
+    "76023-1": ["The Tumbler (2014, 1,869 pieces) is based on the Christopher Nolan Dark Knight trilogy."],
+    "21000-1": ["Sears Tower (2008) is one of the first LEGO Architecture sets."],
+    "10220-1": ["The VW T1 Camper Van (2011) has 1,332 pieces, against 2,207 in the 2021 T2."]
   }
 };

@@ -134,6 +134,7 @@ html.booting[data-boot=build] #tab-build{display:block}
 html.booting[data-boot=value] #tab-value{display:block}
 html.booting[data-boot=wish] #tab-wish{display:block}
 html.booting[data-boot=share] #tab-share{display:block}
+html.booting[data-boot=history] #tab-history{display:block}
 html.booting[data-boot=sets] #tab-coll{display:block}
 html.booting[data-boot=figs] #tab-coll{display:block}
 html.booting #board>[role=tabpanel]>:not(.tabhead){visibility:hidden}
@@ -156,7 +157,7 @@ document.addEventListener('DOMContentLoaded',function(){setTimeout(window.__stud
 function alias(h){if(h==='sets'||h==='mysets'||h==='collection'||h==='figs')return 'coll';if(h==='building')return 'build';if(h==='wishlists')return 'wish';return h;}
 function pane(h){if(h==='figs')return 'figs';if(h==='sets'||h==='mysets')return 'sets';try{return localStorage.getItem('studCollPane')==='figs'?'figs':'sets';}catch(e){return 'sets';}}
 var h='';try{h=decodeURIComponent((location.hash||'').slice(1));}catch(e){}
-var t=alias(h);if(BAR.indexOf(t)<0&&t!=='share')t='score';
+var t=alias(h);if(BAR.indexOf(t)<0&&t!=='share'&&t!=='history')t='score';
 document.documentElement.setAttribute('data-boot',t);
 if(t==='coll')document.documentElement.setAttribute('data-coll',pane(h));
 BAR.forEach(function(x){var b=document.getElementById('tabbtn-'+x);if(b){b.setAttribute('aria-selected',x===t?'true':'false');b.tabIndex=x===t?0:-1;}});document.documentElement.classList.add('boot-nav');})();</script>
@@ -213,8 +214,13 @@ BAR.forEach(function(x){var b=document.getElementById('tabbtn-'+x);if(b){b.setAt
 <p class="muted nodata-msg">Load a collection on the 🏆 Score tab first, then make a share card here.</p>
 <div id="sharebox" class="needs-data"><p>Make a picture of your scores and top badges to post or send to friends.</p></div>
 </section>
+<section id="tab-history" role="tabpanel" aria-label="Collection history" tabindex="-1" hidden>
+<button type="button" id="hist-back">Back to Score</button>
+<h2 class="tabhead">Collection history</h2>
+<div id="histbox"><p class="muted">Loading</p></div>
+</section>
 </div><script>/* Show only that tab's panel (an element id such as #mysets opens the tab it is in). */
-(function(){var BAR=['score','coll','build','wish','value'],VIEWS=['score','coll','build','wish','value','share'];
+(function(){var BAR=['score','coll','build','wish','value'],VIEWS=['score','coll','build','wish','value','share','history'];
 function alias(h){if(h==='sets'||h==='mysets'||h==='collection'||h==='figs')return 'coll';if(h==='building')return 'build';if(h==='wishlists')return 'wish';return h;}
 function paneOf(h){if(h==='figs')return 'figs';if(h==='sets'||h==='mysets')return 'sets';try{return localStorage.getItem('studCollPane')==='figs'?'figs':'sets';}catch(e){return 'sets';}}
 var h='';try{h=decodeURIComponent((location.hash||'').slice(1));}catch(e){}
@@ -231,8 +237,8 @@ document.documentElement.classList.add('boot-board');})();</script>
 <p>StudScore is a free, unofficial fan app. Set and minifig data from <a href="https://rebrickable.com/downloads/">Rebrickable</a>. Values are estimates, not financial advice.</p>
 <p>LEGO® is a trademark of the LEGO Group, which does not sponsor, authorize or endorse StudScore. The term 'Bricklink' is a trademark of Bricklink, Inc. This application uses the Bricklink API but is not endorsed or certified by Bricklink, Inc. BrickEconomy is a trademark of BrickEconomy; its values are shown for personal reference. Brick Owl and all other names are trademarks of their owners.</p></footer>
 </main>
-<script src="data.js?v=20261208p28"></script><script src="lore.js?v=20261208p28"></script><script src="importer.js?v=20261208p28"></script><script src="setfigs.js?v=20261208p28"></script>
-<script src="figmeta.js?v=20261208p28"></script><script src="figids.js?v=20261208p28"></script><script src="app.js?v=20261208p28"></script><script src="grid.js?v=20261208p28"></script><script src="collection.js?v=20261208p28"></script><script src="share.js?v=20261208p28"></script><script src="community.js?v=20261208p28"></script><script src="setdetail.js?v=20261208p28"></script><script src="blsync.js?v=20261208p28"></script><script src="beval.js?v=20261208p28"></script><script src="popup.js?v=20261208p28"></script><script src="parts.js?v=20261208p28"></script><script src="colledit.js?v=20261208p28"></script><script src="backup.js?v=20261208p28"></script><script src="favs.js?v=20261208p28"></script>
-<script src="wishlists.js?v=20261208p28"></script>
-<script src="builds.js?v=20261208p28"></script><script src="score.js?v=20261208p28"></script><script src="valhist.js?v=20261208p28"></script><script src="ach5.js?v=20261208p28"></script><script src="qr.js?v=20261208p28"></script><script src="sharecoll.js?v=20261208p28"></script><script src="blmatch.js?v=20261208p28"></script><script src="polish.js?v=20261208p28"></script><script data-goatcounter="https://studscore.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<script src="data.js?v=20261212p29"></script><script src="lore.js?v=20261212p29"></script><script src="importer.js?v=20261212p29"></script><script src="setfigs.js?v=20261212p29"></script>
+<script src="figmeta.js?v=20261212p29"></script><script src="figids.js?v=20261212p29"></script><script src="app.js?v=20261212p29"></script><script src="grid.js?v=20261212p29"></script><script src="collection.js?v=20261212p29"></script><script src="share.js?v=20261212p29"></script><script src="community.js?v=20261212p29"></script><script src="setdetail.js?v=20261212p29"></script><script src="blsync.js?v=20261212p29"></script><script src="beval.js?v=20261212p29"></script><script src="popup.js?v=20261212p29"></script><script src="parts.js?v=20261212p29"></script><script src="colledit.js?v=20261212p29"></script><script src="backup.js?v=20261212p29"></script><script src="favs.js?v=20261212p29"></script>
+<script src="wishlists.js?v=20261212p29"></script>
+<script src="builds.js?v=20261212p29"></script><script src="score.js?v=20261212p29"></script><script src="valhist.js?v=20261212p29"></script><script src="ach5.js?v=20261212p29"></script><script src="qr.js?v=20261212p29"></script><script src="sharecoll.js?v=20261212p29"></script><script src="blmatch.js?v=20261212p29"></script><script src="raredata.js?v=20261212p29"></script><script src="historian.js?v=20261212p29"></script><script src="polish.js?v=20261212p29"></script><script data-goatcounter="https://studscore.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body></html>
