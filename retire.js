@@ -89,19 +89,21 @@ function enhanceModal(modal){
   if(meta)meta.insertAdjacentElement('afterend',tmp.firstElementChild);else body.insertBefore(tmp.firstElementChild,body.firstChild);
 }
 // ---------- Retiring soon watch ----------
+// My Collection: owned sets retiring within 4 months. Wishlist tab: wishlisted sets retiring within 4 months that are NOT owned (owned + wishlisted shows only on My Collection).
+// Collection history: combined owned + wishlist (unchanged).
 const watchOpen={};     // mount id -> show all
-function watchItems(){
-  const seen=new Map();
-  Object.keys(ownedMap()).forEach(id=>{if(ownedMap()[id]>0&&setInfo(id)){const s=statusOf(id);if(s&&s.state==='soon')seen.set(id,{s,own:true,wish:false});}});
-  const w=wishSetIds();Object.keys(w).forEach(iid=>{const id=w[iid];if(!setInfo(id))return;const s=statusOf(id);if(!s||s.state!=='soon')return;const x=seen.get(id);if(x)x.wish=true;else seen.set(id,{s,own:false,wish:true});});
+function watchItems(scope){
+  const seen=new Map(),own=ownedMap(),isOwn=id=>{if((own[id]||0)>0)return true;const b=String(id).replace(/-\d+$/,'');return Object.keys(own).some(k=>(own[k]||0)>0&&k.replace(/-\d+$/,'')===b);};
+  if(scope!=='wish')Object.keys(ownedMap()).forEach(id=>{if(ownedMap()[id]>0&&setInfo(id)){const s=statusOf(id);if(s&&s.state==='soon')seen.set(id,{s,own:true,wish:false});}});
+  const w=wishSetIds();Object.keys(w).forEach(iid=>{const id=w[iid];if(!setInfo(id))return;if(scope==='wish'&&isOwn(id))return;if(scope==='coll')return;const s=statusOf(id);if(!s||s.state!=='soon')return;const x=seen.get(id);if(x)x.wish=true;else seen.set(id,{s,own:false,wish:true});});
   return [...seen.values()].sort((a,b)=>a.s.days-b.s.days||setInfo(a.s.id)[0].localeCompare(setInfo(b.s.id)[0]));
 }
 function watchHTML(key){
-  const items=watchItems();if(!items.length)return '';
+  const items=watchItems(key);if(!items.length)return '';
   const all=!!watchOpen[key],shown=all?items:items.slice(0,LIMIT);
   const tag=x=>x.own&&x.wish?'Owned, wishlist':x.own?'Owned':'Wishlist';
   return `<h3 class="rt-wh">Retiring soon watch <span class="rt-n">${items.length}</span></h3>
-<p class="rt-ws">Sets you own or want that Brickset expects to retire within 4 months.</p>
+<p class="rt-ws">${key==='wish'?'Sets on your wishlist':key==='coll'?'Sets you own':'Sets you own or want'} that Brickset expects to retire within 4 months.</p>
 <ul class="rt-wl">${shown.map(x=>{const d=setInfo(x.s.id);return `<li><button type="button" class="rt-row" data-rt-open="${H(x.s.id)}"><span class="rt-nm">${H(d[0])}</span><span class="rt-sub">#${H(num(x.s.id))} &middot; ${H(fmt(x.s.date))} &middot; ${H(away(x.s.days))}</span><span class="rt-tag">${tag(x)}</span></button></li>`;}).join('')}</ul>
 ${items.length>LIMIT?`<button type="button" class="rt-more" data-rt-more="${H(key)}" aria-expanded="${all}">${all?'Show fewer':'Show all '+items.length}</button>`:''}
 <p class="rt-cr">Dates from <a href="https://brickset.com" target="_blank" rel="noopener noreferrer">Brickset</a>. <a class="rt-ll" href="${LAST_CHANCE}" target="_blank" rel="noopener noreferrer">LEGO.com Last Chance</a></p>`;
