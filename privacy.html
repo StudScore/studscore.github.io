@@ -24,13 +24,14 @@ nav.toc a{display:inline-flex;align-items:center;padding:8px 12px;background:#3A
 <header class="top"><a class="back" href="index.html">Back to StudScore</a><b>Privacy &amp; Terms</b></header>
 <main id="top">
 <h1>Privacy &amp; Terms</h1>
-<p class="muted">Last updated December 2, 2026. This page covers the StudScore web app at studscore.github.io. It is written to match what the app actually does today.</p>
+<p class="muted">Last updated December 14, 2026. This page covers the StudScore web app at studscore.github.io. It is written to match what the app actually does today.</p>
 <nav class="toc" aria-label="On this page"><a href="#privacy">Privacy</a><a href="#terms">Terms</a><a href="#marks">Trademarks &amp; credits</a></nav>
 
 <h2 id="privacy">Privacy</h2>
 <div class="short"><b>The short version</b>
 <ul>
-<li>Your collection stays in this browser on this device. There are no accounts and nothing to sign up for.</li>
+<li>Your collection stays in this browser on this device. Accounts are optional: you can use everything without one.</li>
+<li>If you sign in with your email, your collection is saved privately to your account so it opens on your other devices. Your BrickLink and BrickEconomy keys are never saved there.</li>
 <li>We count page views with GoatCounter, which uses no cookies and does not follow you around the web.</li>
 <li>Your BrickLink and BrickEconomy keys are saved only on your device and used only to look up prices for you.</li>
 <li>Sharing prices with the community is off until you turn it on, and it never sends your collection or anything you typed.</li>
@@ -39,7 +40,7 @@ nav.toc a{display:inline-flex;align-items:center;padding:8px 12px;background:#3A
 
 <h3>What stays on your device</h3>
 <p>StudScore saves everything you do in your browser's own storage (localStorage, plus IndexedDB for downloaded BrickLink parts lists). That includes the files you load, sets and minifigs you add, conditions, parts and minifig ticks, notes, wishlists, builds, value history, prices you type yourself, display settings, and your BrickLink and BrickEconomy keys if you connect them. None of it is uploaded to us. The demo collection is never saved or shared.</p>
-<p>Because it only lives in your browser, clearing your browser data, switching phones, or using a private window can erase it. Use <b>Back up</b> to keep a copy (see Backups below). There is no sync between devices.</p>
+<p>Because it only lives in your browser, clearing your browser data, switching phones, or using a private window can erase it. Use <b>Back up</b> to keep a copy (see Backups below). If you sign in (see Accounts and cloud sync below), StudScore also keeps a private copy in your account and syncs it between your devices.</p>
 
 <h3>Analytics</h3>
 <p>We use <a href="https://www.goatcounter.com/" rel="noopener">GoatCounter</a> to count page views and see roughly where visitors come from (for example, which link they followed). GoatCounter does not use cookies, does not build a profile of you, and does not follow you across other sites. StudScore does not collect or store your location, and no one is asked to log in. GoatCounter only sees that a page was opened. It does not receive your collection, your files, or your prices.</p>
@@ -58,16 +59,26 @@ nav.toc a{display:inline-flex;align-items:center;padding:8px 12px;background:#3A
 
 <h3>Shared collection links (optional)</h3>
 <p>Nothing is shared unless you tap <b>Share my collection</b> and make a link. You choose what it shows: sets, minifigs, badges and scores. Values are off unless you turn them on, and then only one estimated total is shared, never values you typed (including <b>Match BrickLink price</b>) or values looked up from BrickLink. A shared link never includes your BrickLink or BrickEconomy keys, notes, storage locations, photos or uploaded files. Anyone with the link can see what you chose to share. A short link is kept on StudScore's community server (with no internet address stored) and you can turn it off at any time on the device that made it; it also expires after a year. If short links aren't available, the snapshot is written inside the link itself, so nothing is stored on a server, but copies of that link you already sent can't be switched off.</p>
+<h3>Accounts and cloud sync (optional)</h3>
+<p>You can sign in with your email address to save your collection to the cloud. There is no password: StudScore emails you a 6-digit code that works once, for 10 minutes. If you never sign in, nothing on this page about accounts applies to you.</p>
+<p><b>What we keep when you sign in:</b> your email address, when the account was made and last signed in, a sign-in record for each device (a scrambled code, a device label like "iPhone (Safari)", and dates), and your synced collection. The collection copy holds the files you loaded (including BrickLink inventory files you uploaded), sets and minifigs you added, edits, conditions, parts and minifig ticks, missing notes, wishlists, favorites, builds, badges, value history, values you typed yourself, and BrickEconomy file data and values. BrickLink prices are included only if you tick <b>Also sync BrickLink prices</b>.</p>
+<p><b>Never synced:</b> your BrickLink and BrickEconomy keys, the BrickLink parts lists fetched with your keys, the private codes that let you remove a shared collection link, demo data, display settings, and build photos.</p>
+<p><b>Private to you.</b> Your synced collection is only sent back to a device signed in to your account. It is never public and is not part of community prices or shared links. We do not store your internet address with your account; sign-in limits use scrambled codes that are deleted after 2 days.</p>
+<p><b>Kept versions.</b> The cloud keeps your last 5 saved versions so a mistake or a clash between devices can be undone. Older versions are deleted as new ones are saved. Sign-ins expire after 90 days without use.</p>
+<p><b>Who handles it.</b> Accounts and synced collections are stored by Cloudflare (Workers and D1), which runs StudScore's helper. Sign-in codes are emailed by Resend from no-reply@studscore.com; Resend receives your email address and the message so it can deliver it.</p>
+<p><b>Your copy and deleting it.</b> On the StudScore tab, <b>Download my data</b> saves your account details and the latest cloud copy as a file that <b>Restore from backup</b> can open. <b>Sign out</b> removes the sign-in from that device; <b>Sign out everywhere</b> ends every sign-in. <b>Delete account</b> (confirmed with an emailed code) removes your email address, every saved version and all sign-ins from our servers right away; your collection stays on your device. Cloudflare's own backups of the database expire within 30 days.</p>
+
 <h3>Backups and exports</h3>
 <p><b>Back up</b> downloads a file to your device. <b>Export CSV</b> does the same for your collection. StudScore never receives these files. Keep them somewhere safe, because they contain your collection. Restoring a backup replaces what is currently saved on that device.</p>
 
-<h3>Accounts, ads and selling data</h3>
-<p>There are no accounts, no ads, and we do not sell or rent data. The site is hosted on GitHub Pages and the helper runs on Cloudflare, and both may keep routine technical logs of requests as part of running their services.</p>
+<h3>Ads and selling data</h3>
+<p>There are no ads, and we do not sell or rent data. The site is hosted on GitHub Pages and the helper and accounts run on Cloudflare, and both may keep routine technical logs of requests as part of running their services.</p>
 
 <h3>Your choices</h3>
 <ul><li>Turn off sharing, disconnect your keys, or use <b>Start fresh</b> in My Collection to remove what StudScore saved on your device.</li>
 <li>Clearing this site's data in your browser settings removes everything StudScore stored.</li>
-<li>Questions about privacy: <span class="todo">TODO: add a project contact email here before launch.</span></li></ul>
+<li>Delete your account any time with <b>Delete account</b> on the StudScore tab, or ask us to.</li>
+<li>Questions about privacy: <a href="mailto:privacy@studscore.com">privacy@studscore.com</a></li></ul>
 
 <h2 id="terms">Terms</h2>
 <ul>
