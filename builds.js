@@ -6,7 +6,8 @@
 const LS='studBuilds';
 const DB_NAME='studscore-builds';
 const STORE='photos';
-const TYPES=['Bulk build','Out of the box','Rebuilding','Refurbishing','MOC','Other'];
+const TYPES=['Out of bulk','Out of the box','Rebuilding','Refurbishing','MOC','Other'];
+const OLD_TYPES={'Bulk build':'Out of bulk'};   // phase 33: renamed; builds saved under the old name keep their type
 const UNDO_MS=8000;
 const H=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nid=p=>(p||'bd')+'_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -15,7 +16,8 @@ function empty(){return {v:1,active:[],history:[]};}
 function normOne(b,hist){
   if(!b||typeof b!=='object')return null;
   const set=normSet(b.set||b.id||'');if(!set&&!String(b.name||'').trim())return null;
-  const type=TYPES.indexOf(b.type)>=0?b.type:'Other';
+  const bt=OLD_TYPES[b.type]||b.type;
+  const type=TYPES.indexOf(bt)>=0?bt:'Other';
   const start=isoDate(b.start)||isoDate(Date.now());
   const photos=Array.isArray(b.photos)?b.photos.map(p=>typeof p==='string'?p:(p&&p.id)).filter(Boolean):[];
   const out={id:String(b.id||nid('bd')),set,name:String(b.name||setName(set)||set).slice(0,160),type,start,notes:String(b.notes||'').slice(0,2000),photos};

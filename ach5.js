@@ -171,9 +171,9 @@ function setAch(list){
   const H=builds();const fin=H.filter(b=>b&&b.finish);
   const first=t=>fin.filter(b=>b.type===t).sort((a,b)=>String(a.finish).localeCompare(String(b.finish)))[0];
   const lblB=b=>b?`${b.set?short(b.set)+' ':''}${b.name||''}, finished ${b.finish}`.trim():null;
-  const fr=first('Rebuilding'),fb=first('Bulk build'),ff=first('Refurbishing');
+  const fr=first('Rebuilding'),fb=fin.filter(b=>b.type==='Out of bulk'||b.type==='Bulk build').sort((a,b)=>String(a.finish).localeCompare(String(b.finish)))[0],ff=first('Refurbishing');
   out.push(mk('b5_rebuild','rebuild',null,'Back Together','Finish your first rebuild (a Rebuilding build on the Building tab)',10,fr?1:0,1,lblB(fr)));
-  out.push(mk('b5_bulk','bulk',null,'Bulk Sorter','Finish your first bulk build (a Bulk build on the Building tab)',10,fb?1:0,1,lblB(fb)));
+  out.push(mk('b5_bulk','bulk',null,'Bulk Sorter','Finish your first out of bulk build (an Out of bulk build on the Building tab)',10,fb?1:0,1,lblB(fb)));
   out.push(mk('b5_refurb','refurb',null,'Good as New','Finish your first refurbish (a Refurbishing build on the Building tab)',10,ff?1:0,1,lblB(ff)));
   [[5,10,'Weekend Builder'],[25,25,'Master Builder'],[100,50,'Build Machine']].forEach(([n,g,t])=>out.push(mk('b5_fin'+n,'count',String(n),t,`Finish ${n} builds on the Building tab`,g,fin.length,n,fin.length?`${fin.length} build${fin.length===1?'':'s'} finished`:null)));
   const fast=fin.filter(b=>{const s=SETS[b.set];const d=typeof b.days==='number'?b.days:daysBetween(b.start,b.finish);return s&&s[3]>=1000&&d<=7;}).sort((a,b)=>(SETS[b.set][3])-(SETS[a.set][3]))[0];

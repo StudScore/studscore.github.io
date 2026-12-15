@@ -205,6 +205,33 @@ function itemFor(inf){
   const no=blFigNo(inf.id);if(!no)return null;let f=null;try{f=allFigs(owned,extras)[inf.id];}catch(e){}
   return {key:'fig:'+inf.id,type:'MINIFIG',no,nu:figBasis(inf.id,f)};
 }
+// phase 34: popups show the BrickLink new and used prices side by side, so the price never disagrees with the condition shown.
+function bothLine(it){
+  const N=rec(it.key,'N'),U=rec(it.key,'U'),cur=wantCur();
+  const ok=r=>r&&r.cur===cur;
+  if(!((ok(N)&&(N.v||N.err))||(ok(U)&&(U.v||U.err))))return connected()?'<span class="muted">BrickLink price: not looked up yet.</span>':'';
+  const ts=[N,U].filter(r=>ok(r)&&r.t).map(r=>r.t),t=ts.length?Math.max(...ts):null;
+  const stale=[N,U].some(r=>ok(r)&&r.v&&Date.now()-r.t>STALE_MS);
+  const part=(r,nu,lab)=>{
+    if(!ok(r)||(!r.v&&!r.err))return `<span class="muted">${lab}: not looked up yet</span>`;
+    if(!r.v)return `<span class="muted">${lab}: no sales in the last 6 months</span>`;
+    return `${lab} <b class="bl-price">${money(r.v,r.cur)}</b>${r.n?` <span class="muted">(${r.n} sale${r.n===1?'':'s'})</span>`:''}`;
+  };
+  return `BrickLink price${t?`, updated ${ago(t)}`:''}: ${part(N,'N','new')} · ${part(U,'U','used')}${stale?` <span class="bl-stale">older than 6 hours</span>`:''}`;
+}
+function fixEstimate(body,it){
+  try{
+    const N=rec(it.key,'N'),U=rec(it.key,'U'),cur=wantCur();
+    if(!(N&&N.v&&N.cur===cur&&U&&U.v&&U.cur===cur))return;
+    if(Date.now()-N.t>=TOTALS_MAX_MS||Date.now()-U.t>=TOTALS_MAX_MS)return;
+    const ps=[...body.querySelectorAll('p')].filter(p=>!p.classList.contains('bl-line')&&!p.dataset.blBoth&&p.querySelector('b')&&/estimate \((new|used)\)/.test(p.textContent)&&p.textContent.includes(SRC));
+    ps.forEach(p=>{
+      const b=p.querySelector('b');
+      p.innerHTML=p.innerHTML.replace(/<b>[^<]*<\/b> estimate \((new|used)\)/,`<b>${money(N.v,cur)}</b> new · <b>${money(U.v,cur)}</b> used estimate`);
+      p.dataset.blBoth='1';
+    });
+  }catch(e){}
+}
 function blLine(it){
   const r=it&&rec(it.key,it.nu);
   if(!r||(!r.v&&!r.err))return connected()?'<span class="muted">BrickLink price: not looked up yet.</span>':'';
@@ -288,17 +315,19 @@ function enhanceModal(modal){
     if(has)b.hidden=true;
   }
   addMatch(modal,inf,body);
-  const it=itemFor(inf);if(!it||(!connected()&&!rec(it.key,it.nu)))return;
+  const it=itemFor(inf);if(!it||(!connected()&&!rec(it.key,it.nu)&&!rec(it.key,it.nu==='N'?'U':'N')))return;
   const h4=[...body.querySelectorAll('h4')].find(x=>/^value$/i.test(x.textContent.trim()));
-  const line=document.createElement('p');line.className='bl-line small';line.innerHTML=blLine(it)+`<span class="bl-tm">${H(TM)}</span>`;
+  const line=document.createElement('p');line.className='bl-line small';line.innerHTML=bothLine(it)+`<span class="bl-tm">${H(TM)}</span>`;fixEstimate(body,it);
   if(h4)h4.insertAdjacentElement('afterend',line);else{const a=body.querySelector('a.btn');if(a)a.insertAdjacentElement('beforebegin',line);else body.appendChild(line);}
-  if(connected()&&!isDemo()&&age(it)>STALE_MS&&budget()){
+  const other=Object.assign({},it,{nu:it.nu==='N'?'U':'N'});
+  const todoBL=[it,other].filter(x=>age(x)>STALE_MS);
+  if(connected()&&!isDemo()&&todoBL.length&&budget()){
     const before=rec(it.key,it.nu);const oldV=before&&before.v;
     line.insertAdjacentHTML('beforeend','<span class="muted bl-refreshing"> Refreshing…</span>');
-    lookup([it]).then(r=>{
+    lookup(todoBL).then(r=>{
       const rf=line.querySelector('.bl-refreshing');if(rf)rf.remove();
       if(!document.body.contains(line))return;
-      line.innerHTML=blLine(it)+`<span class="bl-tm">${H(TM)}</span>`;
+      line.innerHTML=bothLine(it)+`<span class="bl-tm">${H(TM)}</span>`;fixEstimate(body,it);
       try{const mr=body.querySelector('.bl-matchrow');if(mr&&typeof mr._hint==='function')mr._hint();}catch(e){} // phase 28: the per-item Match note shows the same refreshed price as the BrickLink box
       // phase 28: if your own estimate was the OLD saved BrickLink price (you matched it earlier), move it to the refreshed price,
       // so the estimate keeps equalling the price in the BrickLink box. A price you typed yourself that differs is left alone.
