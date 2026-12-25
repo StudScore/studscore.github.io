@@ -1,7 +1,7 @@
 // invest.js: Investment Watchlist (added by Money). A dedicated list of LEGO sets and minifigs the collector is
 // interested in as investments. It lives inside the Wishlists tab behind a "Wishlists | Investments" switch, so the
 // bottom tab bar stays at 5 buttons. Loads after wishlists.js.
-// Storage: its own localStorage key 'studInvestWatch' {v:1,items:[{iid,kind:'set'|'fig',id,name,buy,sell,note,added,manual}]}.
+// Storage: its own localStorage key 'studInvestWatch' {v:1,items:[{iid,kind:'set'|'fig',id,name,buy,sell,note,links:[{url,label}],added,manual}]}.
 // Isolation: this file only ever WRITES 'studInvestWatch'. It reads the catalog (SETS, FIGNAMES, figIds) and the cached
 // BrickLink / BrickEconomy prices (studBLPrices, studBEValues, studBEFile) read-only. It never touches brickOwned,
 // brickExtras, studCollBase, studCollEdits, studCollSources, studUserValues, studMissing, studParts, studBuilds,
@@ -25,13 +25,47 @@ function price(x){ // '' -> null, invalid -> undefined
   if(x==null)return null;const s=String(x).replace(/[$,\s]/g,'');if(!s)return null;
   const n=Number(s);if(!isFinite(n)||n<0||n>1e7)return undefined;return Math.round(n*100)/100;
 }
+const HOST_LABELS={'ebay.com':'eBay','bricklink.com':'BrickLink','facebook.com':'Facebook','mercari.com':'Mercari','whatnot.com':'Whatnot','offerup.com':'OfferUp','walmart.com':'Walmart','target.com':'Target','amazon.com':'Amazon','lego.com':'LEGO.com','brickeconomy.com':'BrickEconomy','stockx.com':'StockX','etsy.com':'Etsy','shopgoodwill.com':'ShopGoodwill','hibid.com':'HiBid'};
+function cleanUrl(raw){
+  let s=String(raw||'').trim();if(!s)return null;
+  if(!/^https?:\/\//i.test(s)){
+    if(/^[a-z0-9.-]+\.[a-z]{2,}(\/|\?|#|$)/i.test(s))s='https://'+s;
+    else return undefined;
+  }
+  try{
+    const u=new URL(s);
+    if(u.protocol!=='http:'&&u.protocol!=='https:')return undefined;
+    if(!u.hostname||!u.hostname.includes('.'))return undefined;
+    return u.href.slice(0,600);
+  }catch(e){return undefined;}
+}
+function defaultLinkLabel(url){
+  try{
+    const host=new URL(url).hostname.replace(/^www\./i,'').toLowerCase();
+    for(const k of Object.keys(HOST_LABELS))if(host===k||host.endsWith('.'+k))return HOST_LABELS[k];
+    return host.slice(0,40);
+  }catch(e){return 'Source link';}
+}
+function normLinks(arr){
+  if(!Array.isArray(arr))return [];
+  const out=[],seen=new Set();
+  for(const x of arr){
+    if(out.length>=8)break;
+    const raw=typeof x==='string'?x:(x&&x.url);
+    const url=cleanUrl(raw);if(!url||seen.has(url))continue;
+    seen.add(url);
+    const lbl=typeof x==='object'&&x&&x.label?String(x.label).trim().slice(0,60):'';
+    out.push({url,label:lbl||defaultLinkLabel(url)});
+  }
+  return out;
+}
 function normItem(it){
   if(!it||typeof it!=='object')return null;
   const kind=it.kind==='fig'?'fig':it.kind==='set'?'set':null;if(!kind)return null;
   const id=String(it.id||'').trim().slice(0,40);if(!id)return null;
   const b=price(it.buy),s=price(it.sell);
   return {iid:String(it.iid||nid()),kind,id,name:String(it.name||id).slice(0,160),buy:b===undefined?null:b,sell:s===undefined?null:s,
-    note:String(it.note||'').slice(0,240),added:+it.added||Date.now(),manual:!!it.manual};
+    note:String(it.note||'').slice(0,240),links:normLinks(it.links),added:+it.added||Date.now(),manual:!!it.manual};
 }
 function load(){
   const o=J(LS,null);if(!o||typeof o!=='object')return {v:1,items:[]};
@@ -161,12 +195,38 @@ function applyView(){
   if(on)paint();
 }
 
+// ---------- potential ROI (watchlist-only, never touches owned collection) ----------
+function calcROI(it,m){
+  if(it.buy==null||!(it.buy>0))return null;
+  let exit=null,basis='';
+  if(it.sell!=null&&it.sell>0){exit=it.sell;basis='vs target sell';}
+  else if(m&&m.v>0){
+    exit=m.v;
+    basis=m.nv?'vs BL new':(m.uv?'vs BL used':'vs market');
+  }
+  if(exit==null)return null;
+  const profit=Math.round((exit-it.buy)*100)/100;
+  const pct=(profit/it.buy)*100;
+  return {exit,profit,pct,basis};
+}
+function fmtPct(p){
+  const r=Math.abs(p)>=100?Math.round(p):Math.round(p*10)/10;
+  return (r>0?'+':'')+r+'%';
+}
+function fmtSignedMoney(v){
+  return (v>0?'+':v<0?'-':'')+money(Math.abs(v));
+}
+
 // ---------- rendering ----------
 function sorted(items){
   const a=items.slice();
   if(sort==='name')a.sort((x,y)=>String(x.name).localeCompare(String(y.name),undefined,{sensitivity:'base'})||x.id.localeCompare(y.id,undefined,{numeric:true}));
   else if(sort==='buy')a.sort((x,y)=>(x.buy==null)-(y.buy==null)||(x.buy||0)-(y.buy||0)||y.added-x.added);
   else if(sort==='sell')a.sort((x,y)=>(x.sell==null)-(y.sell==null)||(y.sell||0)-(x.sell||0)||y.added-x.added);
+  else if(sort==='roi')a.sort((x,y)=>{
+    const rx=calcROI(x,market(x)),ry=calcROI(y,market(y));
+    return (rx==null)-(ry==null)||((ry?ry.pct:0)-(rx?rx.pct:0))||y.added-x.added;
+  });
   else a.sort((x,y)=>y.added-x.added);
   return a;
 }
@@ -175,10 +235,13 @@ function paint(){
   const inv=document.getElementById('invest');if(!inv)return;
   const all=DATA.items,sets=all.filter(x=>x.kind==='set').length,figs=all.filter(x=>x.kind==='fig').length;
   const withBuy=all.filter(x=>x.buy!=null),budget=withBuy.reduce((s,x)=>s+x.buy,0);
+  let roiBuy=0,roiProfit=0,roiCount=0;
+  all.forEach(x=>{const r=calcROI(x,market(x));if(r){roiBuy+=x.buy;roiProfit+=r.profit;roiCount++;}});
   const shown=sorted(all.filter(x=>filter==='all'||x.kind===filter));
   const chip=(v,l)=>'<button type="button" class="iw-chip'+(filter===v?' on':'')+'" data-iw-filter="'+v+'" aria-pressed="'+(filter===v)+'">'+l+'</button>';
   const rows=shown.map(it=>{
     const m=market(it);
+    const roi=calcROI(it,m);
     const bits=[];
     bits.push('<span><small>Target buy</small><b>'+(it.buy!=null?H(money(it.buy)):'<i>none</i>')+'</b></span>');
     bits.push('<span><small>Target sell</small><b>'+(it.sell!=null?H(money(it.sell)):'<i>none</i>')+'</b></span>');
@@ -186,11 +249,20 @@ function paint(){
     const blOn=!!(window.StudBL&&StudBL.connected&&StudBL.connected());
     const mTxt=busy?'<i>Looking up…</i>':(m?H(m.label):'<i>'+(blOn?'not looked up yet':'connect BrickLink')+'</i>');
     bits.push('<span class="iw-mkt"><small>Market price</small><b>'+mTxt+'</b>'+(m&&!busy?'<small class="iw-src">'+H(m.src)+'</small>':'')+'</span>');
+    if(roi){
+      const cls=roi.profit>=0?'iw-roi-pos':'iw-roi-neg';
+      bits.push('<span class="iw-roi"><small>Potential ROI</small><b class="'+cls+'">'+H(fmtPct(roi.pct))+'</b><small class="'+cls+'">'+H(fmtSignedMoney(roi.profit))+' · '+H(roi.basis)+'</small></span>');
+    }else{
+      const hint=it.buy==null||!(it.buy>0)?'set target buy':'needs price';
+      bits.push('<span class="iw-roi"><small>Potential ROI</small><b><i>'+hint+'</i></b></span>');
+    }
+    const links=(it.links&&it.links.length)?'<div class="iw-links">'+it.links.map(l=>'<a class="iw-link" href="'+H(l.url)+'" target="_blank" rel="noopener noreferrer">'+H(l.label||defaultLinkLabel(l.url))+'</a>').join('')+'</div>':'';
     return '<li class="iw-it" data-iw-iid="'+H(it.iid)+'">'
       +'<span class="iw-im"><img alt="" loading="lazy" src="'+H(imgOf(it))+'" onerror="this.style.visibility=\'hidden\'"></span>'
       +'<div class="iw-tx"><b>'+H(it.name)+'</b><small>'+(it.kind==='fig'?'Minifig':'Set')+' / '+H(idLabel(it))+(it.manual?' / manual entry':'')+' / added '+H(fmtDate(it.added))+'</small>'
       +'<div class="iw-px">'+bits.join('')+'</div>'
       +(it.note?'<p class="iw-note">'+H(it.note)+'</p>':'')
+      +links
       +'<div class="iw-acts"><button type="button" class="iw-btn" data-iw-edit="'+H(it.iid)+'">Edit</button><button type="button" class="iw-rm" data-iw-rm="'+H(it.iid)+'" aria-label="Remove '+H(it.name)+' from the Investment Watchlist">Remove</button></div>'
       +'</div></li>';
   }).join('');
@@ -201,11 +273,12 @@ function paint(){
     +'<span><small>Watched sets</small><b data-iw-nsets>'+sets+'</b></span>'
     +'<span><small>Watched minifigs</small><b data-iw-nfigs>'+figs+'</b></span>'
     +'<span><small>Target buy total</small><b data-iw-budget>'+(withBuy.length?H(money(budget)):'none')+'</b></span>'
+    +'<span><small>Potential ROI</small><b data-iw-roi class="'+(roiCount?(roiProfit>=0?'iw-roi-pos':'iw-roi-neg'):'')+'">'+(roiCount?H(fmtPct((roiProfit/roiBuy)*100)+' ('+fmtSignedMoney(roiProfit)+')'):'none')+'</b></span>'
     +'<p class="iw-sumnote">Watchlist only. Not counted in your owned collection or its value.</p></div>'
     +'<div class="iw-tools"><button type="button" class="iw-btn iw-add" data-iw-add="set">Add a set</button><button type="button" class="iw-btn iw-add" data-iw-add="fig">Add a minifig</button>'+(all.length?'<button type="button" class="iw-btn" data-iw-refresh>Refresh prices</button>':'')+'</div>'
     +'<div class="iw-ctl"><div class="iw-filters" role="group" aria-label="Show">'+chip('all','All')+chip('set','Sets')+chip('fig','Minifigs')+'</div>'
     +'<label class="iw-sort">Sort <select data-iw-sort aria-label="Sort the Investment Watchlist">'
-    +[['recent','Recently added'],['name','Name'],['buy','Target buy (low to high)'],['sell','Target sell (high to low)']].map(o=>'<option value="'+o[0]+'"'+(sort===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')
+    +[['recent','Recently added'],['roi','Potential ROI (high to low)'],['name','Name'],['buy','Target buy (low to high)'],['sell','Target sell (high to low)']].map(o=>'<option value="'+o[0]+'"'+(sort===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')
     +'</select></label></div>'
     +(rows?'<ul class="iw-ul">'+rows+'</ul>':empty);
   bind(inv);
@@ -245,11 +318,45 @@ function undo(msg,fn){
 const fieldsHTML=it=>'<div class="iw-fields">'
   +'<label>Target buy price (optional)<input type="text" inputmode="decimal" data-iw-buy maxlength="12" value="'+(it&&it.buy!=null?H(it.buy):'')+'" placeholder="e.g. 120"></label>'
   +'<label>Target sell / exit price (optional)<input type="text" inputmode="decimal" data-iw-sell maxlength="12" value="'+(it&&it.sell!=null?H(it.sell):'')+'" placeholder="e.g. 200"></label>'
-  +'<label class="iw-wide">Note or thesis (optional)<input type="text" data-iw-note maxlength="240" value="'+H(it&&it.note||'')+'" placeholder="Why you are watching it"></label></div>';
+  +'<label class="iw-wide">Note or thesis (optional)<input type="text" data-iw-note maxlength="240" value="'+H(it&&it.note||'')+'" placeholder="Why you are watching it"></label>'
+  +'<div class="iw-wide iw-lbox"><span class="iw-lhead">Source links (optional)</span>'
+  +'<div class="iw-llist" data-iw-llist></div>'
+  +'<div class="iw-ladd">'
+  +'<input type="url" inputmode="url" data-iw-lurl maxlength="600" placeholder="https://... (eBay, auction, listing)" aria-label="Source link URL">'
+  +'<input type="text" data-iw-llbl maxlength="60" placeholder="Label (optional)" aria-label="Source link label">'
+  +'<button type="button" class="iw-btn iw-ghost iw-lbtn" data-iw-ladd>Add link</button>'
+  +'</div></div></div>';
+function bindLinkEditor(root,initial,errEl){
+  const list=normLinks(initial);
+  root._iwLinks=list;
+  const box=root.querySelector('[data-iw-llist]'),uIn=root.querySelector('[data-iw-lurl]'),lIn=root.querySelector('[data-iw-llbl]'),addBtn=root.querySelector('[data-iw-ladd]');
+  function draw(){
+    if(!box)return;
+    box.innerHTML=list.map((l,i)=>'<div class="iw-lrow"><a href="'+H(l.url)+'" target="_blank" rel="noopener noreferrer">'+H(l.label)+'</a><button type="button" class="iw-lrm" data-iw-lrm="'+i+'" aria-label="Remove link '+H(l.label)+'">Remove</button></div>').join('');
+    box.querySelectorAll('[data-iw-lrm]').forEach(b=>b.onclick=()=>{list.splice(+b.dataset.iwLrm,1);draw();});
+  }
+  function pushTyped(){
+    const raw=(uIn&&uIn.value||'').trim();if(!raw)return {ok:true};
+    const url=cleanUrl(raw);
+    if(!url)return {err:'Enter a valid web link starting with https:// or a domain like ebay.com/...'};
+    if(list.length>=8)return {err:'You can save up to 8 source links per item.'};
+    const lbl=(lIn&&lIn.value||'').trim().slice(0,60)||defaultLinkLabel(url);
+    if(!list.some(x=>x.url===url))list.push({url,label:lbl});
+    if(uIn)uIn.value='';if(lIn)lIn.value='';
+    draw();return {ok:true};
+  }
+  root._iwPushLink=pushTyped;
+  if(addBtn)addBtn.onclick=()=>{const r=pushTyped();if(r.err&&errEl){errEl.textContent=r.err;errEl.hidden=false;}else if(errEl){errEl.hidden=true;}};
+  if(uIn)uIn.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(addBtn)addBtn.click();}};
+  if(lIn)lIn.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(addBtn)addBtn.click();}};
+  draw();
+}
 function readFields(bg){
   const buy=price(bg.querySelector('[data-iw-buy]').value),sell=price(bg.querySelector('[data-iw-sell]').value);
   if(buy===undefined||sell===undefined)return {err:'Enter prices as numbers, like 120 or 89.99.'};
-  return {buy,sell,note:bg.querySelector('[data-iw-note]').value.trim().slice(0,240)};
+  if(typeof bg._iwPushLink==='function'){const lr=bg._iwPushLink();if(lr.err)return {err:lr.err};}
+  const links=normLinks(bg._iwLinks||[]);
+  return {buy,sell,note:bg.querySelector('[data-iw-note]').value.trim().slice(0,240),links};
 }
 const findSame=(kind,id)=>DATA.items.find(x=>x.kind===kind&&x.id.toLowerCase()===String(id).toLowerCase())||null;
 
@@ -293,13 +400,14 @@ function openAdd(kind){
       +(had?'<p class="iw-warn">This is already on your Investment Watchlist. Saving updates its targets and note.</p>':'')
       +fieldsHTML(had)
       +'<div class="iw-go"><button type="button" class="iw-btn iw-add" data-iw-save>'+(had?'Save changes':'Add to watchlist')+'</button><button type="button" class="iw-btn iw-ghost" data-iw-back>Back to results</button></div>';
+    bindLinkEditor(pick,had&&had.links,err);
     pick.querySelector('[data-iw-back]').onclick=()=>{pick.hidden=true;res.hidden=false;q.focus();};
     pick.querySelector('[data-iw-save]').onclick=()=>{
       const f=readFields(pick);if(f.err){err.textContent=f.err;err.hidden=false;return;}
       let name=c.name;
       if(c.manual){const n=pick.querySelector('[data-iw-mname]').value.trim();name=n||c.id;}
-      if(had){had.buy=f.buy;had.sell=f.sell;had.note=f.note;save();closeSheet();paint();toast('Updated '+had.name+' on your Investment Watchlist');return;}
-      const added=normItem({iid:nid(),kind:c.kind,id:c.id,name,buy:f.buy,sell:f.sell,note:f.note,added:Date.now(),manual:c.manual});
+      if(had){had.buy=f.buy;had.sell=f.sell;had.note=f.note;had.links=f.links;save();closeSheet();paint();toast('Updated '+had.name+' on your Investment Watchlist');return;}
+      const added=normItem({iid:nid(),kind:c.kind,id:c.id,name,buy:f.buy,sell:f.sell,note:f.note,links:f.links,added:Date.now(),manual:c.manual});
       DATA.items.push(added);
       save();closeSheet();paint();toast('Added '+(name||c.id)+' to your Investment Watchlist');
       fetchPrices([added],false);
@@ -317,10 +425,11 @@ function openEdit(iid){
     +fieldsHTML(it)+'<p class="iw-err" role="alert" hidden></p>'
     +'<div class="iw-go"><button type="button" class="iw-btn iw-add" data-iw-save>Save</button><button type="button" class="iw-btn iw-ghost" data-iw-cancel>Cancel</button></div>');
   const err=bg.querySelector('.iw-err');
+  bindLinkEditor(bg,it.links,err);
   bg.querySelector('[data-iw-cancel]').onclick=closeSheet;
   bg.querySelector('[data-iw-save]').onclick=()=>{
     const f=readFields(bg);if(f.err){err.textContent=f.err;err.hidden=false;return;}
-    it.buy=f.buy;it.sell=f.sell;it.note=f.note;
+    it.buy=f.buy;it.sell=f.sell;it.note=f.note;it.links=f.links;
     const mn=bg.querySelector('[data-iw-mname]');if(mn&&mn.value.trim())it.name=mn.value.trim().slice(0,160);
     save();closeSheet();paint();toast('Saved '+it.name);
   };
@@ -345,7 +454,7 @@ css.textContent=[
 '#invest[hidden],#wishbox[hidden]{display:none!important}',
 '.iw-head h2{margin:0 0 4px;font-size:22px}',
 '.iw-head .muted{margin:0 0 10px}',
-'.iw-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:#1B2A34;border:2px solid #05131D;border-left:6px solid #F2CD37;border-radius:8px;padding:8px 10px;margin:0 0 10px}',
+'.iw-sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:#1B2A34;border:2px solid #05131D;border-left:6px solid #F2CD37;border-radius:8px;padding:8px 10px;margin:0 0 10px}',
 '.iw-sum>span{display:flex;flex-direction:column;min-width:0}',
 '.iw-sum small{font-size:11px;color:#A0A8B0;font-weight:700}',
 '.iw-sum b{font-size:17px;overflow-wrap:anywhere}',
@@ -366,13 +475,26 @@ css.textContent=[
 '.iw-tx{min-width:0}',
 '.iw-tx>b{display:block;font-size:14px;overflow-wrap:anywhere}',
 '.iw-tx>small{display:block;color:#A0A8B0;font-size:12px}',
-'.iw-px{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0 0}',
+'.iw-px{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 0}',
 '.iw-px>span{display:flex;flex-direction:column;min-width:0;background:#0E2230;border-radius:5px;padding:3px 6px}',
 '.iw-px small{font-size:10.5px;color:#A0A8B0;font-weight:700}',
 '.iw-px b{font-size:13px;overflow-wrap:anywhere}',
 '.iw-px i{font-style:normal;color:#8A949C;font-weight:600}',
 '.iw-px .iw-src{color:#A5CA18}',
+'.iw-roi-pos{color:#A5CA18!important}',
+'.iw-roi-neg{color:#FF8A7A!important}',
 '.iw-note{margin:6px 0 0;font-size:13px;overflow-wrap:anywhere}',
+'.iw-links{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 0}',
+'.iw-link{display:inline-flex;align-items:center;background:#0E2230;color:#7CC6FE;border:1.5px solid #355770;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:700;text-decoration:none;max-width:100%;overflow-wrap:anywhere}',
+'.iw-link:hover{background:#153247;color:#F2CD37;border-color:#F2CD37}',
+'.iw-lbox{display:flex;flex-direction:column;gap:5px}',
+'.iw-lhead{font-size:12.5px;font-weight:700}',
+'.iw-llist{display:flex;flex-direction:column;gap:4px}',
+'.iw-lrow{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#0E2230;border:1.5px solid #355770;border-radius:6px;padding:4px 8px}',
+'.iw-lrow a{color:#7CC6FE;font-size:12.5px;font-weight:700;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}',
+'.iw-lrm{margin:0;background:transparent;color:#FF8A7A;border:1px solid #FF8A7A;border-radius:4px;padding:2px 7px;font-size:11.5px;font-weight:700;cursor:pointer;flex:0 0 auto}',
+'.iw-ladd{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}',
+'.iw-lbtn{justify-self:start;min-height:32px;padding:4px 10px;font-size:13px}',
 '.iw-acts{display:flex;gap:6px;margin:6px 0 0}',
 '.iw-rm{margin:0;background:transparent;color:#F2F3F2;border:1.5px solid #8A949C;border-radius:5px;padding:4px 8px;font-weight:700;cursor:pointer;font-size:12px;min-height:32px}',
 '.iw-empty{color:#A0A8B0}',
@@ -411,5 +533,5 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 // wishlists.js repaints #wishbox on render; keep our switch in place and the right pane visible.
 if(typeof render==='function'){const _r=render;render=function(){const r=_r.apply(this,arguments);try{mount();}catch(e){}return r;};try{window.render=render;}catch(e){}}
 
-window.StudInvest={KEY:LS,get:()=>snap(),reload:()=>{DATA=load();paint();},paint,show:()=>setView('invest'),hide:()=>setView('wish'),view:()=>view,market,fetchPrices,lookupId,openAdd};
+window.StudInvest={KEY:LS,get:()=>snap(),reload:()=>{DATA=load();paint();},paint,show:()=>setView('invest'),hide:()=>setView('wish'),view:()=>view,market,calcROI,fetchPrices,lookupId,openAdd};
 })();
