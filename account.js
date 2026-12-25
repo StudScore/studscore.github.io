@@ -14,7 +14,7 @@ const EP=String(window.STUD_ACCT_ENDPOINT||'https://studscore-community.studscor
 const ST='studAcct',FORMAT='studscore-backup',OPT='studBLPrices';
 const DEBOUNCE=+window.STUD_ACCT_DEBOUNCE||10000;
 const SYNC=['brickOwned','brickExtras','studCollBase','studCollSources','studCollEdits','studMeta','studMetaFile','studMissing','studParts',
-  'studWishlists','studFavorites','studBuilds','studAchDates','studAch5','studSnapshots','studFigSnapshots','studUserValues','studBEFile','studBEValues',OPT];
+  'studWishlists','studInvestWatch','studFavorites','studBuilds','studAchDates','studAch5','studSnapshots','studFigSnapshots','studUserValues','studBEFile','studBEValues',OPT];
 const NEVER=['studBrickLinkKeys','studBrickEconomyKey','studCollShares','studPartsChk','studDemo',ST];
 const APP=(()=>{try{const s=document.currentScript&&document.currentScript.src;const m=/[?&]v=([^&]+)/.exec(s||'');return m?m[1]:'dev';}catch(e){return 'dev';}})();
 const H=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -92,7 +92,10 @@ function writeAll(data){const s=st(),prev={};for(const k of SYNC.concat(['studDe
   try{if(window.StudParts&&StudParts.resetAll)StudParts.resetAll();}catch(e){}
   try{if(window.StudCollEdit&&StudCollEdit.hold)StudCollEdit.hold();}catch(e){}
   applying=true;
+  // Older cloud copies (saved before the Investment Watchlist existed) have no studInvestWatch: keep this device's list then.
+  const keepWatch=(data&&typeof data==='object'&&'studInvestWatch' in data)?null:get('studInvestWatch');
   try{for(const k of SYNC){if(k===OPT&&!s.blPrices)continue;LS.removeItem(k);}LS.removeItem('studDemo');
+    if(keepWatch!=null)LS.setItem('studInvestWatch',keepWatch);
     for(const k in data){if(!SYNC.includes(k)||typeof data[k]!=='string'||(k===OPT&&!s.blPrices))continue;LS.setItem(k,data[k]);}}
   catch(e){for(const k in prev){try{if(prev[k]==null)LS.removeItem(k);else LS.setItem(k,prev[k]);}catch(x){}}
     applying=false;throw new Error('This browser would not store the cloud copy (storage full or blocked). Nothing was changed.');}
