@@ -274,7 +274,7 @@ function wrap(){
     computeFigs._b5=true;}
   return true;
 }
-wrap();
+if(wrap()&&typeof render==='function'&&typeof owned!=='undefined'&&owned&&Object.keys(owned).length){try{render(owned);}catch(e){}}
 
 // Builds and parts checklists change outside render(): refresh the board when you come back to the Score tab.
 let lastSig='';
