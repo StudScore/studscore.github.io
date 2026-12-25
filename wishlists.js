@@ -141,6 +141,45 @@ function deleteList(id){
   });
 }
 
+
+// ---------- market price lookup & display for sets/minifigs (read-only cache; never affects owned totals) ----------
+const wlPending=new Set();
+const wlPKey=it=>(it.kind||'set')+':'+String(it.id||'');
+function wlMoney(v){try{return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(v);}catch(e){return '$'+Number(v).toFixed(2);}}
+function wlBlOf(id){try{if(typeof figIds==='function'){const r=figIds(id);if(r&&r.bl)return String(r.bl);}}catch(e){}return null;}
+function wlMarket(it){
+  if(!it||(it.kind!=='set'&&it.kind!=='fig'))return null;
+  const bare=String(it.id||'').replace(/-\d+$/,'');
+  const keys=it.kind==='fig'?['fig:'+it.id,'fig:'+(wlBlOf(it.id)||'')]:[it.id,bare+'-1',bare];
+  let P=null;try{P=JSON.parse(localStorage.getItem('studBLPrices')||'null');}catch(e){}
+  if(P&&typeof P==='object')for(const k of keys){const o=k&&P[k];if(!o)continue;
+    const nv=o.N&&+o.N.v>0?+o.N.v:null,uv=o.U&&+o.U.v>0?+o.U.v:null;
+    if(nv||uv){
+      const label=nv&&uv?(wlMoney(nv)+' new · '+wlMoney(uv)+' used'):(nv?wlMoney(nv)+' new':wlMoney(uv)+' used');
+      return {v:nv||uv,label,src:'BrickLink'};
+    }
+  }
+  let V=null;try{V=JSON.parse(localStorage.getItem('studBEValues')||'null');}catch(e){}
+  if(V&&typeof V==='object')for(const k of keys){const r=k&&V[k];if(r&&+r.v>0)return {v:+r.v,label:wlMoney(+r.v),src:'BrickEconomy'};}
+  let F=null;try{F=JSON.parse(localStorage.getItem('studBEFile')||'null');}catch(e){}
+  if(F&&typeof F==='object'){
+    const bag=it.kind==='fig'?(F.figs||{}):(F.sets||{});
+    for(const k of keys.concat(it.kind==='fig'?[it.id]:[])){const e=k&&bag[k];if(!e)continue;
+      const v=+e.vn||(+e.vq?+e.v/+e.vq:0)||+e.vu;if(v>0)return {v,label:wlMoney(v),src:F.col||'BrickEconomy'};}
+  }
+  return null;
+}
+async function wlFetchPrices(items,force){
+  if(!window.StudBL||typeof StudBL.fetchItems!=='function'||!StudBL.connected||!StudBL.connected())return {ok:false,reason:'not_connected'};
+  const todo=(items||[]).filter(it=>it&&(it.kind==='set'||it.kind==='fig')&&it.id&&!wlPending.has(wlPKey(it)));
+  if(!todo.length)return {ok:true,good:0};
+  todo.forEach(it=>wlPending.add(wlPKey(it)));
+  paint(true);
+  let res={ok:false};
+  try{res=await StudBL.fetchItems(todo,force);}finally{todo.forEach(it=>wlPending.delete(wlPKey(it)));paint(true);}
+  return res;
+}
+
 function addItems(listId,items){
   const l=listById(listId);if(!l)return null;
   items=(items||[]).map(normItem).filter(Boolean);
@@ -149,7 +188,9 @@ function addItems(listId,items){
     if(ex){ex.qty+=it.qty;if(it.note&&!ex.note)ex.note=it.note;}
     else l.items.push(it);
   }
-  l.updated=Date.now();save();return l;
+  l.updated=Date.now();save();
+  const toFetch=items.filter(it=>it.kind==='set'||it.kind==='fig');if(toFetch.length)wlFetchPrices(toFetch,false);
+  return l;
 }
 function setItem(listId,iid,patch){
   const l=listById(listId);if(!l)return;
@@ -462,7 +503,7 @@ ${lists.map((l,i)=>`<div class="wl-navrow${sel===l.id?' on':''}" role="listitem"
 </div>
 ${readonly?`<button type="button" class="wl-btn" data-wl-copy ${items.length?'':'disabled'}>Copy to a wishlist</button>`:
 `<button type="button" class="wl-btn" data-wl-addset>Add a set</button>
-<button type="button" class="wl-btn" data-wl-addfig>Add a minifig</button>
+<button type="button" class="wl-btn" data-wl-addfig>Add a minifig</button>${items.some(x=>x.kind==='set'||x.kind==='fig')?'<button type="button" class="wl-btn" data-wl-refpx>Refresh prices</button>':''}
 <button type="button" class="wl-btn" data-wl-ren>Rename</button>
 <button type="button" class="wl-btn danger" data-wl-clear ${items.length?'':'disabled'}>Clear items</button>
 <button type="button" class="wl-btn danger" data-wl-del>Delete list</button>`}
@@ -476,7 +517,7 @@ ${readonly?`<button type="button" class="wl-btn" data-wl-copy ${items.length?'':
   return `<li class="wl-it" data-iid="${H(it.iid||'')}">
 ${readonly?'':`<label class="wl-pick"><input type="checkbox" data-wl-pick="${H(it.iid)}" aria-label="Select ${H(it.name||it.id)}"></label>`}
 <span class="wl-im">${src}</span>
-<div class="wl-tx"><b>${H(it.name||it.id)}</b><small>${sw}${H(it.kind==='part'?(it.color?(it.color+' · '):'')+it.id:it.kind==='fig'?it.id:('#'+String(it.id).replace(/-\d+$/,'')))}${it.from&&it.kind!=='set'?' · from '+H(setNameOf(it.from)||it.from):''}</small>
+<div class="wl-tx"><b>${H(it.name||it.id)}</b><small>${sw}${H(it.kind==='part'?(it.color?(it.color+' · '):'')+it.id:it.kind==='fig'?it.id:('#'+String(it.id).replace(/-\d+$/,'')))}${it.from&&it.kind!=='set'?' · from '+H(setNameOf(it.from)||it.from):''}</small>${(it.kind==='set'||it.kind==='fig')?(()=>{const busy=wlPending.has(wlPKey(it)),m=wlMarket(it);if(busy)return '<small class="wl-mkt">Market: looking up…</small>';if(m)return '<small class="wl-mkt">Market: <b>'+H(m.label)+'</b> ('+H(m.src)+')</small>';return '';})():''}
 ${readonly?'':`<input type="text" class="wl-note" data-wl-note="${H(it.iid)}" maxlength="240" placeholder="Note" value="${H(it.note||'')}">`}
 ${readonly&&it.note?`<small class="wl-noted">${H(it.note)}</small>`:''}
 </div>
@@ -524,6 +565,8 @@ function bind(box){
   if(addset)addset.onclick=()=>openCatalogAdd('set',sel);
   const addfig=box.querySelector('[data-wl-addfig]');
   if(addfig)addfig.onclick=()=>openCatalogAdd('fig',sel);
+  const rpx=box.querySelector('[data-wl-refpx]');
+  if(rpx)rpx.onclick=async()=>{const l=listById(sel);if(!l)return;const r=await wlFetchPrices(l.items,true);if(window.StudCollEdit&&StudCollEdit.toast){if(r.reason==='not_connected')StudCollEdit.toast('Connect your BrickLink keys on the Value tab to look up market prices.');else if(r.reason==='budget')StudCollEdit.toast('Today’s BrickLink lookup limit is used up.');else if(r.ok)StudCollEdit.toast(r.good?'Updated '+r.good+' market price'+(r.good===1?'':'s'):'Market prices are up to date.');}};
   box.querySelectorAll('[data-wl-d]').forEach(b=>b.onclick=()=>{
     const iid=b.getAttribute('data-wl-d'),d=+b.getAttribute('data-d');
     const l=listById(sel);if(!l)return;

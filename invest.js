@@ -100,22 +100,39 @@ function idLabel(it){
   const bl=blOf(it.id);return bl&&bl!==it.id?bl+' / '+it.id:it.id;
 }
 
-// ---------- cached market price (read-only; never fetches) ----------
+// ---------- market price lookup & display (never affects owned collection or portfolio totals) ----------
+const pending=new Set();
+const pkey=it=>(it.kind||'set')+':'+String(it.id||'');
 function market(it){
   const bare=String(it.id).replace(/-\d+$/,'');
   const keys=it.kind==='fig'?['fig:'+it.id,'fig:'+(blOf(it.id)||'')]:[it.id,bare+'-1',bare];
   const P=J('studBLPrices',null);
   if(P&&typeof P==='object')for(const k of keys){const o=k&&P[k];if(!o)continue;
-    for(const nu of ['N','U']){const r=o[nu];if(r&&+r.v>0)return {v:+r.v,src:'BrickLink '+(nu==='N'?'new':'used')+', cached'};}}
+    const nv=o.N&&+o.N.v>0?+o.N.v:null,uv=o.U&&+o.U.v>0?+o.U.v:null;
+    if(nv||uv){
+      const label=nv&&uv?(money(nv)+' new · '+money(uv)+' used'):(nv?money(nv)+' new':money(uv)+' used');
+      return {v:nv||uv,nv,uv,label,src:'BrickLink 6m sold'};
+    }
+  }
   const V=J('studBEValues',null);
-  if(V&&typeof V==='object')for(const k of keys){const r=k&&V[k];if(r&&+r.v>0)return {v:+r.v,src:'BrickEconomy, cached'};}
+  if(V&&typeof V==='object')for(const k of keys){const r=k&&V[k];if(r&&+r.v>0)return {v:+r.v,label:money(+r.v),src:'BrickEconomy'};}
   const F=J('studBEFile',null);
   if(F&&typeof F==='object'){
     const bag=it.kind==='fig'?(F.figs||{}):(F.sets||{});
     for(const k of keys.concat(it.kind==='fig'?[it.id]:[])){const e=k&&bag[k];if(!e)continue;
-      const v=+e.vn||(+e.vq?+e.v/+e.vq:0)||+e.vu;if(v>0)return {v,src:(F.col||'BrickEconomy')+' file'};}
+      const v=+e.vn||(+e.vq?+e.v/+e.vq:0)||+e.vu;if(v>0)return {v,label:money(v),src:(F.col||'BrickEconomy')+' file'};}
   }
   return null;
+}
+async function fetchPrices(list,force){
+  if(!window.StudBL||typeof StudBL.fetchItems!=='function'||!StudBL.connected||!StudBL.connected())return {ok:false,reason:'not_connected'};
+  const items=(list||[]).filter(it=>it&&it.id&&!pending.has(pkey(it)));
+  if(!items.length)return {ok:true,good:0};
+  items.forEach(it=>pending.add(pkey(it)));
+  paint();
+  let res={ok:false};
+  try{res=await StudBL.fetchItems(items,force);}finally{items.forEach(it=>pending.delete(pkey(it)));paint();}
+  return res;
 }
 
 // ---------- view state ----------
@@ -165,7 +182,10 @@ function paint(){
     const bits=[];
     bits.push('<span><small>Target buy</small><b>'+(it.buy!=null?H(money(it.buy)):'<i>none</i>')+'</b></span>');
     bits.push('<span><small>Target sell</small><b>'+(it.sell!=null?H(money(it.sell)):'<i>none</i>')+'</b></span>');
-    bits.push('<span class="iw-mkt"><small>Market price</small><b>'+(m?H(money(m.v)):'<i>not cached</i>')+'</b>'+(m?'<small class="iw-src">'+H(m.src)+'</small>':'')+'</span>');
+    const busy=pending.has(pkey(it));
+    const blOn=!!(window.StudBL&&StudBL.connected&&StudBL.connected());
+    const mTxt=busy?'<i>Looking up…</i>':(m?H(m.label):'<i>'+(blOn?'not looked up yet':'connect BrickLink')+'</i>');
+    bits.push('<span class="iw-mkt"><small>Market price</small><b>'+mTxt+'</b>'+(m&&!busy?'<small class="iw-src">'+H(m.src)+'</small>':'')+'</span>');
     return '<li class="iw-it" data-iw-iid="'+H(it.iid)+'">'
       +'<span class="iw-im"><img alt="" loading="lazy" src="'+H(imgOf(it))+'" onerror="this.style.visibility=\'hidden\'"></span>'
       +'<div class="iw-tx"><b>'+H(it.name)+'</b><small>'+(it.kind==='fig'?'Minifig':'Set')+' / '+H(idLabel(it))+(it.manual?' / manual entry':'')+' / added '+H(fmtDate(it.added))+'</small>'
@@ -182,7 +202,7 @@ function paint(){
     +'<span><small>Watched minifigs</small><b data-iw-nfigs>'+figs+'</b></span>'
     +'<span><small>Target buy total</small><b data-iw-budget>'+(withBuy.length?H(money(budget)):'none')+'</b></span>'
     +'<p class="iw-sumnote">Watchlist only. Not counted in your owned collection or its value.</p></div>'
-    +'<div class="iw-tools"><button type="button" class="iw-btn iw-add" data-iw-add="set">Add a set</button><button type="button" class="iw-btn iw-add" data-iw-add="fig">Add a minifig</button></div>'
+    +'<div class="iw-tools"><button type="button" class="iw-btn iw-add" data-iw-add="set">Add a set</button><button type="button" class="iw-btn iw-add" data-iw-add="fig">Add a minifig</button>'+(all.length?'<button type="button" class="iw-btn" data-iw-refresh>Refresh prices</button>':'')+'</div>'
     +'<div class="iw-ctl"><div class="iw-filters" role="group" aria-label="Show">'+chip('all','All')+chip('set','Sets')+chip('fig','Minifigs')+'</div>'
     +'<label class="iw-sort">Sort <select data-iw-sort aria-label="Sort the Investment Watchlist">'
     +[['recent','Recently added'],['name','Name'],['buy','Target buy (low to high)'],['sell','Target sell (high to low)']].map(o=>'<option value="'+o[0]+'"'+(sort===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')
@@ -192,6 +212,8 @@ function paint(){
 }
 function bind(inv){
   inv.querySelectorAll('[data-iw-add]').forEach(b=>b.onclick=()=>openAdd(b.getAttribute('data-iw-add')));
+  const rb=inv.querySelector('[data-iw-refresh]');
+  if(rb)rb.onclick=async()=>{const r=await fetchPrices(DATA.items,true);if(r.reason==='not_connected')toast('Connect your BrickLink keys on the Value tab to look up market prices.');else if(r.reason==='budget')toast('Today’s BrickLink lookup limit is used up.');else if(r.ok)toast(r.good?'Updated '+r.good+' market price'+(r.good===1?'':'s'):'Market prices are up to date.');};
   inv.querySelectorAll('[data-iw-filter]').forEach(b=>b.onclick=()=>{filter=b.getAttribute('data-iw-filter');paint();});
   const s=inv.querySelector('[data-iw-sort]');if(s)s.onchange=()=>{sort=s.value;paint();};
   inv.querySelectorAll('[data-iw-edit]').forEach(b=>b.onclick=()=>openEdit(b.getAttribute('data-iw-edit')));
@@ -277,8 +299,10 @@ function openAdd(kind){
       let name=c.name;
       if(c.manual){const n=pick.querySelector('[data-iw-mname]').value.trim();name=n||c.id;}
       if(had){had.buy=f.buy;had.sell=f.sell;had.note=f.note;save();closeSheet();paint();toast('Updated '+had.name+' on your Investment Watchlist');return;}
-      DATA.items.push(normItem({iid:nid(),kind:c.kind,id:c.id,name,buy:f.buy,sell:f.sell,note:f.note,added:Date.now(),manual:c.manual}));
+      const added=normItem({iid:nid(),kind:c.kind,id:c.id,name,buy:f.buy,sell:f.sell,note:f.note,added:Date.now(),manual:c.manual});
+      DATA.items.push(added);
       save();closeSheet();paint();toast('Added '+(name||c.id)+' to your Investment Watchlist');
+      fetchPrices([added],false);
     };
     if(c.manual){const first=pick.querySelector('[data-iw-mname]');if(first)setTimeout(()=>first.focus(),30);}
   }
@@ -387,5 +411,5 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 // wishlists.js repaints #wishbox on render; keep our switch in place and the right pane visible.
 if(typeof render==='function'){const _r=render;render=function(){const r=_r.apply(this,arguments);try{mount();}catch(e){}return r;};try{window.render=render;}catch(e){}}
 
-window.StudInvest={KEY:LS,get:()=>snap(),reload:()=>{DATA=load();paint();},paint,show:()=>setView('invest'),hide:()=>setView('wish'),view:()=>view,market,lookupId,openAdd};
+window.StudInvest={KEY:LS,get:()=>snap(),reload:()=>{DATA=load();paint();},paint,show:()=>setView('invest'),hide:()=>setView('wish'),view:()=>view,market,fetchPrices,lookupId,openAdd};
 })();

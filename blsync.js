@@ -384,5 +384,46 @@ const css=document.createElement('style');css.textContent=`
 .bl-undo-btn{margin:0;background:#F2CD37;color:#05131D;border:2px solid #05131D;border-radius:6px;font-weight:800;padding:6px 12px;min-height:40px;cursor:pointer}
 `;document.head.appendChild(css);
 
-window.StudBL={value,history,history2,basisFor,sync,connected,endpoint,matchPrice,_state:()=>({P,S}),DAILY_BUDGET,wanted,lookup,budget,rec,wantCur,BATCH}; // phase 27: wanted/lookup/budget/rec/wantCur/BATCH for blmatch.js (Match complete collection)
+
+// ---------- on-demand lookup for non-owned items (Investment Watchlist & Wishlists) ----------
+// Uses the user's own BrickLink keys and daily budget, writing only to studBLPrices (never owned/meta/totals).
+function normFetchReq(it){
+  if(!it||!it.id)return [];
+  const kind=it.kind==='fig'?'fig':'set';
+  if(kind==='fig'){
+    const raw=String(it.id).trim();
+    const no=blFigNo(raw);if(!no)return [];
+    const key='fig:'+raw;
+    return [{key,type:'MINIFIG',no,nu:'N'},{key,type:'MINIFIG',no,nu:'U'}];
+  }
+  let no=String(it.id).trim();
+  if(!/-\d+$/.test(no)&&typeof SETS!=='undefined'&&SETS&&SETS[no+'-1'])no=no+'-1';
+  if(!/^[0-9A-Za-z][0-9A-Za-z._-]{0,29}$/.test(no))return [];
+  return [{key:no,type:'SET',no,nu:'N'},{key:no,type:'SET',no,nu:'U'}];
+}
+async function fetchItems(list,force){
+  if(isDemo())return {ok:false,reason:'demo'};
+  if(!connected())return {ok:false,reason:'not_connected'};
+  const reqs=[],seen=new Set();
+  for(const it of (list||[])){
+    for(const r of normFetchReq(it)){
+      const k=r.key+'|'+r.nu;if(seen.has(k))continue;seen.add(k);
+      const old=rec(r.key,r.nu);
+      const fresh=old&&old.cur===wantCur()&&Date.now()-old.t<(force?60e3:STALE_MS)&&(old.v>0||(!force&&old.err));
+      if(!fresh)reqs.push(r);
+    }
+  }
+  if(!reqs.length)return {ok:true,good:0,cached:true};
+  if(!budget())return {ok:false,reason:'budget'};
+  let good=0,err=null,todo=reqs;
+  while(todo.length&&budget()){
+    const r=await lookup(todo);
+    if(!r.ok){err=r.error||'lookup failed';break;}
+    good+=r.good;todo=todo.slice(r.n);
+  }
+  return {ok:!err,good,left:todo.length,error:err};
+}
+function fetchItem(kind,id,force){return fetchItems([{kind,id}],force);}
+
+window.StudBL={value,history,history2,basisFor,sync,connected,endpoint,matchPrice,fetchItem,fetchItems,_state:()=>({P,S}),DAILY_BUDGET,wanted,lookup,budget,rec,wantCur,BATCH}; // phase 27: wanted/lookup/budget/rec/wantCur/BATCH for blmatch.js (Match complete collection)
 })();
